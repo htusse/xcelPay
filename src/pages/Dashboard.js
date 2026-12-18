@@ -13,13 +13,30 @@ import { format } from 'date-fns';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { formatMoney, plural, initials } from '../lib/format';
-import { summarise, displayStatus, daysOverdue, daysUntilDue } from '../lib/invoice';
+import { summarise, displayStatus, daysOverdue, daysUntilDue, otherCurrencyOutstanding } from '../lib/invoice';
 import { Card, Stat, HeroStat, SectionHeader, EmptyState, useIsDesktop, useIsWide, Avatar, PageTitle } from '../components/ui';
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import SendDialog from '../components/SendDialog';
 import { usePdfExport } from '../components/InvoicePDF';
 
 const byRecent = (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '');
+
+export function OtherCurrencies({ invoices, currency }) {
+  const others = otherCurrencyOutstanding(invoices, currency);
+  if (!others.length) return null;
+  return (
+    <Typography variant="body2" sx={{ fontSize: 13, color: 'text.secondary' }}>
+      Also outstanding in other currencies:{' '}
+      {others.map((o, i) => (
+        <React.Fragment key={o.currency}>
+          {i > 0 && ', '}
+          <Box component="span" sx={{ fontWeight: 600, color: 'text.primary', whiteSpace: 'nowrap' }}>{formatMoney(o.amount, o.currency)}</Box> ({plural(o.count, 'invoice')})
+        </React.Fragment>
+      ))}
+      . The totals above are in {currency}.
+    </Typography>
+  );
+}
 
 function Checklist({ settings, clients, invoices }) {
   const navigate = useNavigate();
@@ -163,11 +180,7 @@ export default function Dashboard() {
           <Stack direction="row" spacing={1.5}>{stats}</Stack>
         </>
       )}
-      {sum.otherCurrencies > 0 && (
-        <Typography variant="caption" color="text.secondary">
-          Totals include {cur} invoices only. {plural(sum.otherCurrencies, 'invoice')} in other currencies {sum.otherCurrencies === 1 ? 'is' : 'are'} not counted.
-        </Typography>
-      )}
+      <OtherCurrencies invoices={invoices} currency={cur} />
 
       {!desktop && overdue[0] && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, p: 1.75, borderRadius: 3.5, bgcolor: tokens.status.overdue.bg, color: tokens.status.overdue.fg }}>

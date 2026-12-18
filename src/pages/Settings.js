@@ -135,7 +135,7 @@ export default function Settings() {
 
   const money = (
     <Section title="Money" caption="Used for new invoices and on PDFs.">
-      <Field select label="Currency" value={f.currency} onChange={(e) => set('currency', e.target.value)} help="Existing invoices keep the currency they were made in.">
+      <Field select label="Currency" value={f.currency} onChange={(e) => set('currency', e.target.value)} help="New invoices use this. Existing invoices keep their own currency, and the dashboard lists other currencies separately.">
         {CURRENCIES.map((c) => <MenuItem key={c.code} value={c.code}>{currencyLabel(c.code)}</MenuItem>)}
       </Field>
       <Box sx={{ height: '1px', bgcolor: 'divider' }} />

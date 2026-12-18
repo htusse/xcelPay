@@ -15,6 +15,7 @@ import { Card, Avatar, HeroStat, Stat, SectionHeader, KV, EmptyState, useIsDeskt
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import ClientDialog from '../components/ClientDialog';
 import { clientStats } from './Clients';
+import { OtherCurrencies } from './Dashboard';
 import { useNotify } from '../components/Notify';
 
 export default function ClientDetail() {
@@ -91,6 +92,7 @@ export default function ClientDetail() {
           <Stat label="Overdue" amount={formatMoney(st.overdueAmount, cur)} sub={st.overdue.length ? plural(st.overdue.length, 'invoice') : 'Nothing overdue'} icon={ErrorOutlineRounded} tone={st.overdue.length ? 'overdue' : 'draft'} />
           <Stat label="Paid to date" amount={formatMoney(st.paidAmount, cur)} sub={st.paid.length ? plural(st.paid.length, 'invoice') : 'No payments yet'} icon={CheckRounded} tone={st.paid.length ? 'paid' : 'draft'} />
         </Stack>
+        <OtherCurrencies invoices={st.mine} currency={cur} />
         <Stack direction={wide ? 'row' : 'column'} spacing={3} alignItems={wide ? 'flex-start' : 'stretch'}>
           <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
             <SectionHeader title="Invoices" />
@@ -122,6 +124,7 @@ export default function ClientDetail() {
           </Box>
         </Stack>
         <HeroStat large amount={formatMoney(st.outstanding, cur)} sub={outSub} />
+        <OtherCurrencies invoices={st.mine} currency={cur} />
         <Stack spacing={1.5}><SectionHeader title="Invoices" />{invoicesBlock}</Stack>
         <Stack spacing={1.5}><SectionHeader title="Details" />{details}</Stack>
         <Button variant="contained" startIcon={<AddRounded />} onClick={newInvoice} fullWidth>New invoice for this client</Button>

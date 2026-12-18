@@ -154,3 +154,21 @@ test('PDF rows are never split, and totals get room on the last page', () => {
   // fits rows but not the totals block: totals move to their own page
   expect(paginate({ ...base, rows: Array(7).fill(60) }).slice(-1)[0]).toEqual([]);
 });
+
+// ---- Minor polish ----
+import { otherCurrencyOutstanding } from './invoice';
+import { fitSize } from '../components/ui';
+
+test('unpaid invoices in other currencies are listed, not dropped', () => {
+  const today = new Date('2026-12-17T10:00:00');
+  const list = [inv(), inv({ id: 'u', currency: 'USD' }), inv({ id: 'p', currency: 'USD', status: 'paid' }), inv({ id: 'e', currency: 'EUR', status: 'draft' })];
+  expect(otherCurrencyOutstanding(list, 'ZAR', today)).toEqual([{ currency: 'USD', amount: 2001, count: 1 }]);
+  expect(otherCurrencyOutstanding(list, 'USD', today)).toEqual([{ currency: 'ZAR', amount: 2001, count: 1 }]);
+});
+
+test('long amounts get a smaller size', () => {
+  const steps = [[13, 40], [16, 32], [99, 22]];
+  expect(fitSize('R 76 150,00', steps)).toBe(40);
+  expect(fitSize('R 123 520 939,99', steps)).toBe(32);
+  expect(fitSize('R 12 345 678 901,99', steps)).toBe(22);
+});
