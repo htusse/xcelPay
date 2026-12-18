@@ -83,3 +83,46 @@ test('loadState prefers the new key and falls back to the old one', () => {
   expect(loadState(mem({ invoices: JSON.stringify([{ invoiceNumber: 'INV-25-0001', items: [], companyInfo: {} }]) })).invoices).toHaveLength(1);
   expect(loadState(mem({ [STORAGE_KEY]: JSON.stringify({ invoices: [{ id: 'x' }], clients: [] }) })).settings.currency).toBe('ZAR');
 });
+
+// ---- Reliability fixes ----
+import { readAmount } from './format';
+import { amountError, validateItem as vItem } from './invoice';
+import { isLegacyXcelPay, makeBackup, readBackup, normaliseState, emptyState as empty } from './store';
+
+test('amounts in a clear format are read correctly', () => {
+  expect(readAmount('12 000,50').value).toBe(12000.5);
+  expect(readAmount('12000.50').value).toBe(12000.5);
+  expect(readAmount('12,000.50').value).toBe(12000.5);
+  expect(readAmount('1.234,50').value).toBe(1234.5);
+  expect(readAmount('1,234,567').value).toBe(1234567);
+  expect(readAmount('R 400').value).toBe(400);
+  expect(readAmount('0,500').value).toBe(0.5);
+  expect(readAmount('12,5').value).toBe(12.5);
+});
+
+test('amounts that could mean two things are flagged, not guessed', () => {
+  expect(readAmount('12,000').ambiguous).toBe(true);
+  expect(readAmount('1.500').ambiguous).toBe(true);
+  expect(amountError('12,000')).toMatch(/12\u00A0000,00 or R\u00A012,00/);
+  expect(amountError('abc')).toMatch(/Enter a price/);
+  expect(vItem({ description: 'x', quantity: 1, unitPrice: 0, unitPriceInput: '12,000' })).toHaveProperty('unitPrice');
+  expect(vItem({ description: 'x', quantity: 1, unitPrice: 12000, unitPriceInput: '12 000' })).toEqual({});
+});
+
+test('only genuine old XcelPay data is imported from the shared "invoices" key', () => {
+  expect(isLegacyXcelPay([{ invoiceNumber: 'INV-1', items: [], companyInfo: {} }])).toBe(true);
+  expect(isLegacyXcelPay([{ id: 1, total: 5 }])).toBe(false);
+  expect(isLegacyXcelPay('nope')).toBe(false);
+  const mem = (data) => ({ getItem: (k) => data[k] ?? null, setItem() {} });
+  expect(loadState(mem({ invoices: JSON.stringify([{ id: 1, amount: 9 }]) })).invoices).toEqual([]);
+});
+
+test('a backup round-trips and bad files are refused with a clear message', () => {
+  const state = normaliseState({ ...empty, invoices: [{ id: 'i1' }], clients: [{ id: 'c1' }] });
+  const { state: back } = readBackup(JSON.stringify(makeBackup(state)));
+  expect(back.invoices).toHaveLength(1);
+  expect(back.clients).toHaveLength(1);
+  expect(back.settings.currency).toBe('ZAR');
+  expect(() => readBackup('not json')).toThrow(/isn’t an XcelPay backup/);
+  expect(() => readBackup(JSON.stringify({ invoices: [] }))).toThrow(/isn’t an XcelPay backup/);
+});

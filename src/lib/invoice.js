@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, startOfDay, isSameMonth } from 'date-fns';
-import { toDate, isoDate } from './format';
+import { toDate, isoDate, readAmount, formatMoney } from './format';
 
 export const TERM_OPTIONS = [
   { days: 0, label: 'On receipt' },
@@ -110,11 +110,26 @@ export function validateClient(c) {
   return e;
 }
 
-export function validateItem(item) {
+export function amountError(input, currency = 'ZAR') {
+  const r = readAmount(input);
+  if (r.empty) return 'Enter a price';
+  if (r.ambiguous) {
+    const [big, small] = r.options;
+    return `Did you mean ${formatMoney(big, currency)} or ${formatMoney(small, currency)}? Use a space for thousands, like 12 000,50`;
+  }
+  if (r.invalid) return 'Enter a price, like 12 000,50';
+  if (r.value < 0) return 'The price can’t be negative';
+  return null;
+}
+
+export function validateItem(item, currency) {
   const e = {};
   if (!item.description?.trim()) e.description = 'Describe what you are billing for';
   if (!(Number(item.quantity) > 0)) e.quantity = 'Must be more than 0';
-  if (Number(item.unitPrice) < 0 || item.unitPrice === '' || item.unitPrice === null) e.unitPrice = 'Enter a price';
+  const priceErr = item.unitPriceInput !== undefined
+    ? amountError(item.unitPriceInput, currency)
+    : (item.unitPrice === '' || item.unitPrice === null || !(Number(item.unitPrice) >= 0)) ? 'Enter a price' : null;
+  if (priceErr) e.unitPrice = priceErr;
   return e;
 }
 
@@ -124,7 +139,7 @@ export function validateStep(step, inv, invoices) {
   if (step === 1) {
     if (!inv.items.length) e.items = 'Add at least one line item';
     inv.items.forEach((it, i) => {
-      const ie = validateItem(it);
+      const ie = validateItem(it, inv.currency);
       if (Object.keys(ie).length) e[`item${i}`] = ie;
     });
   }

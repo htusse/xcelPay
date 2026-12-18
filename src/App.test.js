@@ -1,11 +1,11 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import App from './App';
+import { createMemoryRouter } from 'react-router-dom';
+import App, { routes } from './App';
 import { emptyState } from './lib/store';
 
 const mem = () => { const d = {}; return { getItem: (k) => d[k] ?? null, setItem: (k, v) => { d[k] = v; } }; };
 const renderAt = (path, state = emptyState) =>
-  render(<App initialState={state} storage={mem()} Router={MemoryRouter} routerProps={{ initialEntries: [path] }} />);
+  render(<App initialState={state} storage={mem()} router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 
 test('first run shows the empty dashboard with a setup checklist', () => {
   renderAt('/');
@@ -45,4 +45,54 @@ test('VAT number is only asked for when VAT is switched on', () => {
   expect(screen.queryByLabelText('VAT number')).not.toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('My company is VAT registered'));
   expect(screen.getByLabelText('VAT number')).toBeInTheDocument();
+});
+
+const sentState = () => ({
+  ...emptyState,
+  clients: [{ id: 'c1', name: 'Karoo Coffee Roasters', email: 'accounts@karoocoffee.example', phone: '', address: '', vatNumber: '' }],
+  invoices: [{
+    id: 'i1', number: 'INV-26-0001', clientId: 'c1', client: { name: 'Karoo Coffee Roasters', email: 'accounts@karoocoffee.example' },
+    issueDate: '2026-12-01', termsDays: 15, dueDate: '2026-12-16', items: [{ id: 'a', description: 'Design', quantity: 1, unitPrice: 1000 }],
+    vatEnabled: false, vatRate: 15, notes: '', status: 'sent', currency: 'ZAR', sentAt: '2026-12-01T08:00:00Z', reminders: [],
+  }],
+});
+
+test('saving a sent invoice from the header still validates it', () => {
+  renderAt('/invoices/i1/edit', sentState());
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Design' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(screen.getByText('Add at least one line item')).toBeInTheDocument();
+});
+
+test('an ambiguous price is flagged instead of saved', () => {
+  renderAt('/invoices/i1/edit', sentState());
+  fireEvent.change(screen.getByLabelText('Unit price (ZAR)'), { target: { value: '12,000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Next: Terms' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/Did you mean/);
+});
+
+test('leaving the editor with unsaved changes asks first', async () => {
+  renderAt('/invoices/i1/edit', sentState());
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Design and build' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Clients' }));
+  expect(await screen.findByRole('heading', { name: 'Discard your changes?' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByLabelText('Description')).toHaveValue('Design and build');
+});
+
+test('settings offers a backup and asks before leaving unsaved changes', async () => {
+  renderAt('/settings');
+  expect(screen.getByRole('button', { name: 'Download backup' })).toBeInTheDocument();
+  expect(screen.getByText('Last backup: never')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Xcellence Tech' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Invoices' }));
+  expect(await screen.findByRole('heading', { name: 'Leave without saving?' })).toBeInTheDocument();
+});
+
+test('a full browser storage shows a warning instead of failing silently', () => {
+  const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const full = { getItem: () => null, setItem: () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } };
+  render(<App initialState={emptyState} storage={full} router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
+  expect(screen.getByRole('alert')).toHaveTextContent(/storage is full/);
+  spy.mockRestore();
 });

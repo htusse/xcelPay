@@ -1,6 +1,6 @@
 import React from 'react';
-import { NavLink, Outlet, useLocation, useNavigate, matchPath } from 'react-router-dom';
-import { Box, Typography, ButtonBase, Button, Stack } from '@mui/material';
+import { NavLink, Outlet, useLocation, useNavigate, matchPath, Link as RouterLink } from 'react-router-dom';
+import { Box, Typography, ButtonBase, Button, Stack, Link } from '@mui/material';
 import HomeOutlined from '@mui/icons-material/HomeOutlined';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import PeopleOutlineRounded from '@mui/icons-material/PeopleOutlineRounded';
@@ -9,7 +9,7 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { initials } from '../lib/format';
-import { useIsDesktop } from './ui';
+import { useIsDesktop, Banner } from './ui';
 
 const NAV = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: HomeOutlined, end: true },
@@ -144,6 +144,20 @@ function BottomTabs() {
   );
 }
 
+function SaveProblem() {
+  const { saveError } = useStore();
+  if (!saveError) return null;
+  return (
+    <Box sx={{ mb: 2.5 }}>
+      <Banner tone="overdue" action={<Link component={RouterLink} to="/settings" sx={{ fontSize: 13, fontWeight: 600, color: 'inherit', whiteSpace: 'nowrap' }}>Go to Settings</Link>}>
+        {saveError === 'full'
+          ? 'Your latest changes aren’t saved: this browser’s storage is full. Download a backup in Settings now, then remove the company logo or delete old drafts.'
+          : 'Your latest changes aren’t saved: this browser isn’t letting XcelPay store data (private browsing can do this). Download a backup in Settings so nothing is lost.'}
+      </Banner>
+    </Box>
+  );
+}
+
 export default function Layout() {
   const desktop = useIsDesktop();
   const { pathname } = useLocation();
@@ -156,6 +170,7 @@ export default function Layout() {
         </Box>
         <Box component="main" sx={{ flex: 1, minWidth: 0, px: 5, pt: 4, pb: 5 }}>
           <Box sx={{ maxWidth: 1136, mx: 'auto' }}>
+            <SaveProblem />
             <Outlet />
           </Box>
         </Box>
@@ -165,6 +180,7 @@ export default function Layout() {
   return (
     <Box sx={{ minHeight: '100vh' }}>
       <Box component="main" sx={{ px: fullScreen ? 0 : 2.5, pt: fullScreen ? 0 : 2.5, pb: fullScreen ? 0 : 'calc(110px + env(safe-area-inset-bottom))' }}>
+        {fullScreen ? <Box sx={{ px: 2.5, pt: 2 }}><SaveProblem /></Box> : <SaveProblem />}
         <Outlet />
       </Box>
       {!fullScreen && <BottomTabs />}

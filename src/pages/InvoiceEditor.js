@@ -17,7 +17,7 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import { tokens } from '../theme';
 import { useStore, newInvoice } from '../lib/store';
-import { formatMoney, formatDate, parseAmount, plural } from '../lib/format';
+import { formatMoney, formatDate, parseAmount, readAmount, plural } from '../lib/format';
 import {
   TERM_OPTIONS, dueDateFor, totals, lineTotal, nextInvoiceNumber, validateStep, validateItem, newId, termsLabel,
 } from '../lib/invoice';
@@ -25,6 +25,7 @@ import { Card, Field, Avatar, Banner, Pill, DashedAdd, Sheet, KV, useIsDesktop, 
 import { PdfPreview } from '../components/InvoicePDF';
 import ClientDialog from '../components/ClientDialog';
 import { useNotify } from '../components/Notify';
+import { useLeaveGuard, useSafeBack } from '../components/LeaveGuard';
 
 const STEPS = ['Client', 'Items', 'Terms', 'Review'];
 
@@ -176,8 +177,8 @@ function LineItemSheet({ open, onClose, item, onSave, currency, recent }) {
   }, [open, item]);
   const unitPrice = parseAmount(f.unitPriceInput);
   const submit = (again) => {
-    const candidate = { ...f, unitPrice: f.unitPriceInput === '' ? '' : unitPrice };
-    const e = validateItem(candidate);
+    const candidate = { ...f, unitPrice };
+    const e = validateItem(candidate, currency);
     if (Object.keys(e).length) { setErrors(e); return; }
     onSave({ id: f.id || newId('item'), description: f.description.trim(), quantity: Number(f.quantity), unitPrice, unitPriceInput: f.unitPriceInput });
     if (again) { setF(blank); setErrors({}); } else onClose();
@@ -254,6 +255,9 @@ function ItemCard({ item, currency, onEdit, onRemove, error }) {
       <Typography sx={{ position: 'absolute', right: 16, bottom: 16, fontSize: 15, fontWeight: 600, pointerEvents: 'none' }}>
         {formatMoney(lineTotal(item), currency)}
       </Typography>
+      {error && (error.unitPrice || error.quantity) && (
+        <Typography role="alert" sx={{ mt: 0.75, fontSize: 12, lineHeight: '16px', color: tokens.status.overdue.fg }}>{error.unitPrice || error.quantity}. Tap to fix.</Typography>
+      )}
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
         <MenuItem onClick={() => { setAnchor(null); onEdit(); }}><ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>Edit</MenuItem>
         <MenuItem onClick={() => { setAnchor(null); onRemove(); }} sx={{ color: tokens.status.overdue.fg }}>
@@ -265,22 +269,26 @@ function ItemCard({ item, currency, onEdit, onRemove, error }) {
 }
 
 function ItemRow({ item, currency, onChange, onRemove, errors = {}, autoFocus }) {
+  const rowError = errors.unitPrice || errors.quantity;
   return (
-    <Stack direction="row" spacing={1.5} alignItems="flex-start">
-      <Field sx={{ flex: 1 }} label="Description" value={item.description} error={errors.description} autoFocus={autoFocus}
-        onChange={(e) => onChange({ ...item, description: e.target.value })} placeholder="What are you billing for?" />
-      <Field sx={{ width: 76 }} label="Qty" value={item.quantityInput ?? item.quantity} error={errors.quantity ? ' ' : undefined}
-        inputProps={{ inputMode: 'decimal' }}
-        onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ''); onChange({ ...item, quantityInput: v, quantity: Number(v) || 0 }); }} />
-      <Field sx={{ width: 150 }} label={`Unit price (${currency})`} value={item.unitPriceInput ?? String(item.unitPrice)} error={errors.unitPrice ? ' ' : undefined}
-        inputProps={{ inputMode: 'decimal' }} placeholder="0,00"
-        onChange={(e) => onChange({ ...item, unitPriceInput: e.target.value, unitPrice: parseAmount(e.target.value) })} />
-      <Box sx={{ width: 120, height: 48, mt: '24.5px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
-        <Typography sx={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>{formatMoney(lineTotal(item), currency)}</Typography>
-      </Box>
-      <IconButton aria-label={`Remove ${item.description || 'item'}`} onClick={onRemove} sx={{ mt: '24.5px', width: 48, height: 48, border: `1px solid ${tokens.line}`, bgcolor: '#fff' }}>
-        <DeleteOutlineRounded sx={{ color: tokens.ink500 }} />
-      </IconButton>
+    <Stack spacing={0.75}>
+      <Stack direction="row" spacing={1.5} alignItems="flex-start">
+        <Field sx={{ flex: 1 }} label="Description" value={item.description} error={errors.description} autoFocus={autoFocus}
+          onChange={(e) => onChange({ ...item, description: e.target.value })} placeholder="What are you billing for?" />
+        <Field sx={{ width: 76 }} label="Qty" value={item.quantityInput ?? item.quantity} error={errors.quantity ? ' ' : undefined}
+          FormHelperTextProps={{ sx: { display: 'none' } }} inputProps={{ inputMode: 'decimal' }}
+          onChange={(e) => { const v = e.target.value.replace(/[^\d.]/g, ''); onChange({ ...item, quantityInput: v, quantity: Number(v) || 0 }); }} />
+        <Field sx={{ width: 150 }} label={`Unit price (${currency})`} value={item.unitPriceInput ?? String(item.unitPrice)} error={errors.unitPrice ? ' ' : undefined}
+          FormHelperTextProps={{ sx: { display: 'none' } }} inputProps={{ inputMode: 'decimal' }} placeholder="0,00"
+          onChange={(e) => onChange({ ...item, unitPriceInput: e.target.value, unitPrice: parseAmount(e.target.value) })} />
+        <Box sx={{ width: 120, height: 48, mt: '24.5px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+          <Typography sx={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>{formatMoney(lineTotal(item), currency)}</Typography>
+        </Box>
+        <IconButton aria-label={`Remove ${item.description || 'item'}`} onClick={onRemove} sx={{ mt: '24.5px', width: 48, height: 48, border: `1px solid ${tokens.line}`, bgcolor: '#fff' }}>
+          <DeleteOutlineRounded sx={{ color: tokens.ink500 }} />
+        </IconButton>
+      </Stack>
+      {rowError && <Typography role="alert" sx={{ fontSize: 12, lineHeight: '16px', color: tokens.status.overdue.fg }}>{[errors.quantity && `Quantity: ${errors.quantity}`, errors.unitPrice].filter(Boolean).join(' · ')}</Typography>}
     </Stack>
   );
 }
@@ -449,6 +457,13 @@ export default function InvoiceEditor() {
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(false);
   const topRef = useRef(null);
+  const initialJson = useRef(JSON.stringify(inv));
+  const dirty = JSON.stringify(inv) !== initialJson.current;
+  const guard = useLeaveGuard(dirty, {
+    title: editing ? 'Discard your changes?' : 'Leave this invoice?',
+    body: editing ? `Your changes to ${existing?.number} haven’t been saved.` : 'This invoice hasn’t been saved. Save it as a draft to keep it.',
+  });
+  const safeBack = useSafeBack();
 
   const recent = useMemo(() => {
     const seen = new Map();
@@ -510,20 +525,51 @@ export default function InvoiceEditor() {
     dispatch({ type: 'saveInvoice', invoice: saved });
     return saved;
   };
-  const saveDraft = () => {
-    const saved = persist();
-    notify(editing ? 'Changes saved' : `${saved.number} saved as draft`);
-    navigate(`/invoices/${saved.id}`);
-  };
-  const finish = (send) => {
-    for (let k = 0; k < 3; k += 1) {
+  const firstProblem = (steps) => {
+    for (const k of steps) {
       const e = validateStep(k, inv, state.invoices);
-      if (Object.keys(e).length) { setStep(k); setErrors(e); return; }
+      if (Object.keys(e).length) return { step: k, errors: e };
+    }
+    return null;
+  };
+  const showProblem = (p) => {
+    setStep(p.step);
+    setMaxReached((m) => Math.max(m, p.step));
+    setErrors(p.errors);
+    window.scrollTo({ top: 0 });
+  };
+  const leaveTo = (path) => {
+    guard.allow();
+    navigate(path);
+  };
+  const saveDraft = () => {
+    if (editing && existing.status !== 'draft') {
+      // A sent or paid invoice must stay complete and valid, whichever save button is used.
+      const p = firstProblem([0, 1, 2]);
+      if (p) { showProblem(p); notify('Fix the highlighted field before saving'); return; }
+    } else {
+      // Drafts may be unfinished, but never saved with an unclear amount or a duplicate number.
+      const badAmount = inv.items.some((it) => it.unitPriceInput !== undefined && it.unitPriceInput !== '' && (readAmount(it.unitPriceInput).ambiguous || readAmount(it.unitPriceInput).invalid));
+      if (badAmount) { showProblem({ step: 1, errors: validateStep(1, inv, state.invoices) }); notify('Fix the highlighted price before saving'); return; }
+      const n = inv.number.trim();
+      if (n && state.invoices.some((o) => o.id !== inv.id && o.number === n)) {
+        showProblem({ step: 2, errors: { number: 'Another invoice already uses this number' } });
+        notify('Change the invoice number before saving');
+        return;
+      }
     }
     const saved = persist();
-    notify(editing ? 'Changes saved' : `${saved.number} saved`);
-    navigate(`/invoices/${saved.id}${send ? '?send=1' : ''}`);
+    notify(editing ? 'Changes saved' : `${saved.number} saved as draft`);
+    leaveTo(`/invoices/${saved.id}`);
   };
+  const finish = (send) => {
+    const p = firstProblem([0, 1, 2]);
+    if (p) { showProblem(p); return; }
+    const saved = persist();
+    notify(editing ? 'Changes saved' : `${saved.number} saved`);
+    leaveTo(`/invoices/${saved.id}${send ? '?send=1' : ''}`);
+  };
+  const cancel = () => (editing ? navigate(`/invoices/${existing.id}`) : safeBack('/invoices'));
 
   const sent = editing && existing.status !== 'draft';
   const title = editing ? `Edit ${existing.number}` : 'New invoice';
@@ -602,11 +648,12 @@ export default function InvoiceEditor() {
           title={<Typography variant="display">{title}</Typography>}
           sub={editing ? (sent ? `Sent to ${existing.client?.name}${existing.sentAt ? ` on ${formatDate(existing.sentAt)}` : ''}` : 'Draft') : `${inv.number} · ${plural(inv.items.length, 'item')}`}
           actions={[
-            <Button key="c" variant="text" onClick={() => navigate(editing ? `/invoices/${existing.id}` : -1)}>{editing ? 'Discard changes' : 'Cancel'}</Button>,
+            <Button key="c" variant="text" onClick={cancel}>{editing ? 'Discard changes' : 'Cancel'}</Button>,
             <Button key="s" variant="outlined" onClick={saveDraft}>{editing ? 'Save changes' : 'Save draft'}</Button>,
           ]}
         />
         {sentBanner}
+        {guard.dialog}
         <DesktopStepper step={step} onJump={jump} maxReached={maxReached} />
         <Stack direction="row" spacing={3} alignItems="flex-start">
           <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
@@ -627,7 +674,7 @@ export default function InvoiceEditor() {
       <Box sx={{ position: 'sticky', top: 0, zIndex: 10, bgcolor: tokens.canvas }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1.5, pt: 1, pb: 1 }}>
           {step === 0 ? (
-            <IconButton aria-label="Close" onClick={() => navigate(editing ? `/invoices/${existing.id}` : -1)}><CloseRounded /></IconButton>
+            <IconButton aria-label="Close" onClick={cancel}><CloseRounded /></IconButton>
           ) : (
             <IconButton aria-label="Back" onClick={() => goto(step - 1)}><ChevronLeftRounded /></IconButton>
           )}
@@ -656,6 +703,7 @@ export default function InvoiceEditor() {
         )}
       </Box>
       {pdfDialog}
+      {guard.dialog}
     </Box>
   );
 }

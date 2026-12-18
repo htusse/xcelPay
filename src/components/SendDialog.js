@@ -6,8 +6,8 @@ import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import { tokens } from '../theme';
 import { Sheet, Field, Banner, useIsDesktop } from './ui';
 import { useStore } from '../lib/store';
-import { formatMoney, formatDate } from '../lib/format';
-import { totals, daysOverdue, displayStatus, isEmail } from '../lib/invoice';
+import { formatMoney, formatDate, isoDate } from '../lib/format';
+import { totals, daysOverdue, displayStatus, isEmail, dueDateFor } from '../lib/invoice';
 import { useNotify } from './Notify';
 
 export function draftEmail(mode, invoice, settings) {
@@ -79,6 +79,18 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
         </Button>,
       ].filter(Boolean)}
     >
+      {mode === 'send' && invoice.status === 'draft' && invoice.issueDate < isoDate() && (
+        <Banner
+          tone="warning"
+          action={
+            <Button size="small" variant="outlined" onClick={() => dispatch({ type: 'redate', id: invoice.id, issueDate: isoDate() })} sx={{ flexShrink: 0 }}>
+              Update dates
+            </Button>
+          }
+        >
+          This draft is dated {formatDate(invoice.issueDate)}. Date it today instead? It would then be due {formatDate(dueDateFor(isoDate(), invoice.termsDays))}.
+        </Banner>
+      )}
       {mode === 'remind' && overdue && (
         <Banner tone="overdue">{invoice.number} is {daysOverdue(invoice)} {daysOverdue(invoice) === 1 ? 'day' : 'days'} overdue.</Banner>
       )}
