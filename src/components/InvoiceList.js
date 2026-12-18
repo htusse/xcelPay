@@ -1,141 +1,174 @@
-import React from 'react';
-import {
-  Box,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
-  Typography,
-  Chip,
-  Tooltip,
-} from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
-import ReceiptIcon from '@mui/icons-material/Receipt';
-import { format } from 'date-fns';
-import { formatCurrency } from '../utils/invoiceUtils';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Box, Typography, Stack, ButtonBase, IconButton, Menu, MenuItem, ListItemIcon } from '@mui/material';
+import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import { tokens } from '../theme';
+import { StatusChip } from './ui';
+import { formatMoney, formatDate } from '../lib/format';
+import { displayStatus, dueText, totals } from '../lib/invoice';
+import { useStore } from '../lib/store';
+import { useNotify } from './Notify';
+import ConfirmDelete from './ConfirmDelete';
 
-const InvoiceList = ({ invoices, onEdit, onDelete }) => {
-  const getStatusColor = (dueDate) => {
-    const today = new Date();
-    const due = new Date(dueDate);
-    const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+const subColor = (s) => (s === 'overdue' ? tokens.status.overdue.fg : tokens.ink500);
 
-    if (diffDays < 0) return 'error';
-    if (diffDays <= 7) return 'warning';
-    return 'success';
-  };
+function subline(inv) {
+  const s = displayStatus(inv);
+  if (s === 'paid') return `Paid ${formatDate(inv.paidAt, 'd MMM')}`;
+  if (s === 'sent') return `Due ${formatDate(inv.dueDate, 'd MMM')}`;
+  return dueText(inv);
+}
 
-  const getStatusLabel = (dueDate) => {
-    const today = new Date();
-    const due = new Date(dueDate);
-    const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
-
-    if (diffDays < 0) return 'Overdue';
-    if (diffDays === 0) return 'Due Today';
-    if (diffDays === 1) return 'Due Tomorrow';
-    return `Due in ${diffDays} days`;
-  };
-
-  if (invoices.length === 0) {
-    return (
-      <Paper sx={{ p: 4, textAlign: 'center' }}>
-        <ReceiptIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-        <Typography variant="h6" color="text.secondary" gutterBottom>
-          No Invoices Found
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          Create your first invoice by clicking the "New Invoice" button above.
-        </Typography>
-      </Paper>
-    );
-  }
-
+export function InvoiceCard({ invoice }) {
+  const navigate = useNavigate();
+  const s = displayStatus(invoice);
   return (
-    <TableContainer component={Paper}>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>Invoice #</TableCell>
-            <TableCell>Client</TableCell>
-            <TableCell>Date</TableCell>
-            <TableCell>Due Date</TableCell>
-            <TableCell align="right">Amount</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell align="center">Actions</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {invoices.map((invoice) => (
-            <TableRow
-              key={invoice.invoiceNumber}
-              sx={{ '&:last-child td, &:last-child th': { border: 0 } }}
-            >
-              <TableCell>
-                <Typography variant="body2" fontWeight="medium">
-                  {invoice.invoiceNumber}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Box>
-                  <Typography variant="body2" fontWeight="medium">
-                    {invoice.clientName}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {invoice.clientEmail}
-                  </Typography>
-                </Box>
-              </TableCell>
-              <TableCell>
-                {format(new Date(invoice.date), 'MMM dd, yyyy')}
-              </TableCell>
-              <TableCell>
-                {format(new Date(invoice.dueDate), 'MMM dd, yyyy')}
-              </TableCell>
-              <TableCell align="right">
-                <Typography variant="body2" fontWeight="medium">
-                  {formatCurrency(invoice.total)}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Chip
-                  label={getStatusLabel(invoice.dueDate)}
-                  color={getStatusColor(invoice.dueDate)}
-                  size="small"
-                />
-              </TableCell>
-              <TableCell align="center">
-                <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
-                  <Tooltip title="Edit Invoice">
-                    <IconButton
-                      size="small"
-                      onClick={() => onEdit(invoice)}
-                      color="primary"
-                    >
-                      <EditIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title="Delete Invoice">
-                    <IconButton
-                      size="small"
-                      onClick={() => onDelete(invoice.invoiceNumber)}
-                      color="error"
-                    >
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                </Box>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <ButtonBase
+      onClick={() => navigate(`/invoices/${invoice.id}`)}
+      sx={{
+        width: '100%', textAlign: 'left', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1.25,
+        p: 2, borderRadius: 4, bgcolor: '#fff', border: `1px solid ${tokens.line}`,
+      }}
+    >
+      <Stack direction="row" justifyContent="space-between" spacing={1.5}>
+        <Typography noWrap sx={{ fontSize: 15, fontWeight: 600 }}>{invoice.client?.name || 'No client yet'}</Typography>
+        <Typography sx={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>{formatMoney(totals(invoice).total, invoice.currency)}</Typography>
+      </Stack>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
+        <Typography noWrap sx={{ fontSize: 13, lineHeight: '18px', color: subColor(s) }}>
+          {invoice.number || 'No number'} · {subline(invoice)}
+        </Typography>
+        <StatusChip status={s} />
+      </Stack>
+    </ButtonBase>
   );
-};
+}
 
-export default InvoiceList; 
+export function InvoiceCards({ invoices }) {
+  return (
+    <Stack spacing={1.5}>
+      {invoices.map((i) => <InvoiceCard key={i.id} invoice={i} />)}
+    </Stack>
+  );
+}
+
+function RowMenu({ invoice }) {
+  const [anchor, setAnchor] = useState(null);
+  const [confirm, setConfirm] = useState(false);
+  const navigate = useNavigate();
+  const { dispatch } = useStore();
+  const notify = useNotify();
+  const s = displayStatus(invoice);
+  const close = () => setAnchor(null);
+  return (
+    <>
+      <IconButton
+        aria-label={`Actions for ${invoice.number || 'draft invoice'}`}
+        onClick={(e) => { e.stopPropagation(); setAnchor(e.currentTarget); }}
+        size="small"
+      >
+        <MoreHorizRounded sx={{ color: tokens.ink500 }} />
+      </IconButton>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} onClick={(e) => e.stopPropagation()}>
+        <MenuItem onClick={() => { close(); navigate(`/invoices/${invoice.id}`); }}>
+          <ListItemIcon><VisibilityOutlined fontSize="small" /></ListItemIcon>View
+        </MenuItem>
+        <MenuItem onClick={() => { close(); navigate(`/invoices/${invoice.id}/edit`); }}>
+          <ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>Edit
+        </MenuItem>
+        {(s === 'sent' || s === 'overdue') && (
+          <MenuItem onClick={() => { close(); dispatch({ type: 'markPaid', id: invoice.id }); notify(`${invoice.number} marked as paid`); }}>
+            <ListItemIcon><CheckRounded fontSize="small" /></ListItemIcon>Mark as paid
+          </MenuItem>
+        )}
+        <MenuItem onClick={() => { close(); setConfirm(true); }} sx={{ color: tokens.status.overdue.fg }}>
+          <ListItemIcon><DeleteOutlineRounded fontSize="small" sx={{ color: tokens.status.overdue.fg }} /></ListItemIcon>Delete
+        </MenuItem>
+      </Menu>
+      <ConfirmDelete open={confirm} invoice={invoice} onClose={() => setConfirm(false)} />
+    </>
+  );
+}
+
+export function Table({ columns, rows, onRowClick, footer, ariaLabel }) {
+  const cellSx = (c) => ({
+    width: c.width, flex: c.width ? '0 0 auto' : 1, minWidth: 0,
+    display: 'flex', alignItems: 'center', justifyContent: c.align === 'right' ? 'flex-end' : 'flex-start',
+  });
+  return (
+    <Box role="table" aria-label={ariaLabel} sx={{ border: `1px solid ${tokens.line}`, borderRadius: 4, bgcolor: '#fff', overflow: 'hidden' }}>
+      <Box role="row" sx={{ display: 'flex', gap: 2, px: 2.5, py: 1.5, bgcolor: tokens.canvas, borderBottom: `1px solid ${tokens.line}` }}>
+        {columns.map((c) => (
+          <Box role="columnheader" key={c.key} sx={cellSx(c)}>
+            <Typography variant="overline" color="text.secondary">{c.label}</Typography>
+          </Box>
+        ))}
+      </Box>
+      {rows.map((r, i) => (
+        <Box
+          role="row"
+          key={r.key}
+          onClick={onRowClick ? () => onRowClick(r) : undefined}
+          sx={{
+            display: 'flex', gap: 2, px: 2.5, py: 1.75, alignItems: 'center',
+            borderBottom: i < rows.length - 1 || footer ? `1px solid ${tokens.line}` : 'none',
+            cursor: onRowClick ? 'pointer' : 'default', '&:hover': onRowClick ? { bgcolor: tokens.canvas } : undefined,
+          }}
+        >
+          {columns.map((c) => (
+            <Box role="cell" key={c.key} sx={cellSx(c)}>{r.cells[c.key]}</Box>
+          ))}
+        </Box>
+      ))}
+      {footer && <Box sx={{ px: 2.5, py: 1.5 }}><Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{footer}</Typography></Box>}
+    </Box>
+  );
+}
+
+const text = (v, sx) => <Typography noWrap sx={{ fontSize: 14, ...sx }}>{v}</Typography>;
+
+export function InvoiceTable({ invoices, compact, footer, hideClient }) {
+  const navigate = useNavigate();
+  const columns = compact
+    ? [
+        { key: 'client', label: 'Client' },
+        { key: 'due', label: 'Due', width: 120 },
+        { key: 'status', label: 'Status', width: 120 },
+        { key: 'amount', label: 'Amount', width: 130, align: 'right' },
+      ]
+    : [
+        { key: 'number', label: 'Invoice', width: 130 },
+        ...(hideClient ? [] : [{ key: 'client', label: 'Client' }]),
+        { key: 'issued', label: 'Issued', width: hideClient ? undefined : 120 },
+        { key: 'due', label: 'Due', width: 120 },
+        { key: 'status', label: 'Status', width: 120 },
+        { key: 'amount', label: 'Amount', width: 140, align: 'right' },
+        { key: 'menu', label: '', width: 32, align: 'right' },
+      ];
+  const rows = invoices.map((inv) => {
+    const s = displayStatus(inv);
+    return {
+      key: inv.id,
+      id: inv.id,
+      cells: {
+        number: text(inv.number || 'Draft', { fontWeight: 500 }),
+        client: compact ? (
+          <Box sx={{ minWidth: 0 }}>
+            {text(inv.client?.name || 'No client yet', { fontWeight: 600 })}
+            <Typography noWrap sx={{ fontSize: 13, lineHeight: '18px', color: 'text.secondary' }}>{inv.number || 'Draft'}</Typography>
+          </Box>
+        ) : text(inv.client?.name || 'No client yet', { fontWeight: 600 }),
+        issued: text(formatDate(inv.issueDate), { color: tokens.ink700 }),
+        due: text(s === 'draft' ? '—' : formatDate(inv.dueDate), { color: s === 'overdue' ? tokens.status.overdue.fg : tokens.ink700 }),
+        status: <StatusChip status={s} />,
+        amount: text(formatMoney(totals(inv).total, inv.currency), { fontWeight: 600 }),
+        menu: <RowMenu invoice={inv} />,
+      },
+    };
+  });
+  return <Table ariaLabel="Invoices" columns={columns} rows={rows} footer={footer} onRowClick={(r) => navigate(`/invoices/${r.id}`)} />;
+}

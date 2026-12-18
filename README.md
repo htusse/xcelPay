@@ -5,16 +5,14 @@ A modern, professional invoice management system built with React and Material-U
 
 ## Features
 
-- 🎨 Modern and professional UI design
-- 📝 Create and edit invoices with a user-friendly interface
-- 📊 Manage multiple invoices
-- 💰 Calculate totals and taxes automatically
-- 📱 Responsive design for all devices
-- 📄 Export invoices to PDF
-- 💾 Local storage for data persistence
-- 🔍 Preview invoices before saving
-- 🏢 Company and client information management
-- 📅 Due date tracking and status indicators
+- Dashboard with outstanding, overdue and paid-this-month totals, recent invoices and a "Needs attention" list
+- Invoice list with search and Draft / Sent / Paid / Overdue filters (cards on mobile, a table on desktop) and CSV export
+- Create and edit invoices in four steps: client, items, terms, review
+- Saved clients with their own page, invoices and totals
+- Rand (ZAR) by default, with a currency setting; VAT is optional and off unless your company is VAT registered
+- A4 PDF invoices, plus send, reminder and receipt emails prepared in your own email app
+- Works on phones (bottom tabs) and desktop (sidebar)
+- Data is saved in the browser (local storage); invoices from the previous version are imported automatically
 
 ## Getting Started
 
@@ -49,46 +47,31 @@ The application will be available at `http://localhost:3000`.
 
 ## Usage
 
-### Creating a New Invoice
-
-1. Click the "New Invoice" button in the top right corner
-2. Fill in the company information
-3. Add client details
-4. Add invoice items with descriptions, quantities, and prices
-5. Set payment terms and tax rate
-6. Add any additional notes or terms
-7. Preview the invoice
-8. Save the invoice
-
-### Managing Invoices
-
-- View all invoices in a list format
-- Edit existing invoices
-- Delete invoices
-- Track payment status
-- Export invoices to PDF
+1. Open **Settings** and add your company details, banking details and currency. Switch on "My company is VAT registered" only if you are.
+2. Add a client from **Clients**, or while creating an invoice.
+3. Press **New invoice** and follow the four steps. Save as a draft or save and send.
+4. "Send" opens your email app with the message filled in. Download the PDF from the same screen and attach it, because a browser can't attach files to an email by itself.
+5. Mark invoices as paid when the money arrives. Sent invoices become overdue automatically after their due date.
 
 ## Project Structure
 
 ```
 src/
-├── components/
-│   ├── CompanyInfo.js
-│   ├── InvoiceForm.js
-│   ├── InvoiceList.js
-│   └── InvoicePDF.js
-├── utils/
-│   └── invoiceUtils.js
-├── App.js
-└── index.js
+├── components/     Layout (sidebar, bottom tabs), shared UI, dialogs, invoice list, A4 PDF
+├── lib/            store.js (state, local storage, migration), invoice.js (totals, status, validation), format.js
+├── pages/          Dashboard, Invoices, InvoiceEditor, InvoiceView, Clients, ClientDetail, Settings
+├── theme.js        Design tokens from the "XcelPay Redesign" Figma file
+└── App.js          Routes
 ```
 
 ## Technologies Used
 
-- React
-- Material-UI
+- React 19
+- MUI 7
+- React Router 7
 - date-fns
 - react-to-pdf
+- Inter and Bricolage Grotesque (via Fontsource)
 
 ## Contributing
 
@@ -116,7 +99,7 @@ If you encounter any issues or have questions, please [open an issue](https://gi
 
 - [ ] Add user authentication
 - [ ] Implement cloud storage
-- [ ] Add email functionality
+- [ ] Send emails with the PDF attached (needs a mail service)
 - [ ] Create invoice templates
 - [ ] Add payment integration
 - [ ] Implement invoice analytics
