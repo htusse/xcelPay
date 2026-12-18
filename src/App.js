@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useMemo } from 'react';
+import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import theme from './theme';
@@ -14,36 +14,36 @@ import Clients from './pages/Clients';
 import ClientDetail from './pages/ClientDetail';
 import Settings from './pages/Settings';
 
-export function AppRoutes() {
-  return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<Dashboard />} />
-        <Route path="invoices" element={<Invoices />} />
-        <Route path="invoices/new" element={<InvoiceEditor />} />
-        <Route path="invoices/:id" element={<InvoiceView />} />
-        <Route path="invoices/:id/edit" element={<InvoiceEditor />} />
-        <Route path="clients" element={<Clients />} />
-        <Route path="clients/:id" element={<ClientDetail />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+// A data router is needed for the unsaved-changes guard (useBlocker).
+export const routes = [
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Dashboard /> },
+      { path: 'invoices', element: <Invoices /> },
+      { path: 'invoices/new', element: <InvoiceEditor /> },
+      { path: 'invoices/:id', element: <InvoiceView /> },
+      { path: 'invoices/:id/edit', element: <InvoiceEditor /> },
+      { path: 'clients', element: <Clients /> },
+      { path: 'clients/:id', element: <ClientDetail /> },
+      { path: 'settings', element: <Settings /> },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+];
+
+export default function App({ initialState, storage, router }) {
+  // On GitHub Pages the app lives under /xcelPay, so routes need that prefix (PUBLIC_URL is "" locally).
+  const appRouter = useMemo(
+    () => router || createBrowserRouter(routes, { basename: process.env.PUBLIC_URL || undefined }),
+    [router]
   );
-}
-
-// On GitHub Pages the app lives under /xcelPay, so routes need that prefix (PUBLIC_URL is "" locally).
-const defaultRouterProps = { basename: process.env.PUBLIC_URL || undefined };
-
-export default function App({ initialState, storage, Router = BrowserRouter, routerProps = defaultRouterProps }) {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <StoreProvider initialState={initialState} storage={storage}>
         <NotifyProvider>
-          <Router {...routerProps}>
-            <AppRoutes />
-          </Router>
+          <RouterProvider router={appRouter} />
         </NotifyProvider>
       </StoreProvider>
     </ThemeProvider>

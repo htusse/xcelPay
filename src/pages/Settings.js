@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Typography, Stack, Button, Switch, MenuItem } from '@mui/material';
+import { Box, Typography, Stack, Button, Switch, MenuItem, Dialog } from '@mui/material';
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
+import RestoreRounded from '@mui/icons-material/RestoreRounded';
+import { format } from 'date-fns';
 import { tokens, fonts } from '../theme';
-import { useStore } from '../lib/store';
-import { CURRENCIES, currencyLabel, initials } from '../lib/format';
+import { useStore, makeBackup, readBackup } from '../lib/store';
+import { CURRENCIES, currencyLabel, initials, formatDate, formatDateTime, plural } from '../lib/format';
 import { TERM_OPTIONS, nextInvoiceNumber, isEmail, isPhone } from '../lib/invoice';
 import { Card, Field, Banner, useIsDesktop, PageTitle } from '../components/ui';
 import { useNotify } from '../components/Notify';
+import { useLeaveGuard } from '../components/LeaveGuard';
 
 function Section({ title, caption, children }) {
   return (
@@ -28,9 +32,45 @@ export default function Settings() {
   const [f, setF] = useState(state.settings);
   const [errors, setErrors] = useState({});
   const [logoError, setLogoError] = useState('');
+  const [restore, setRestore] = useState(null); // { state, exportedAt }
+  const [restoreError, setRestoreError] = useState('');
+  const backupRef = useRef(null);
   const fileRef = useRef(null);
   useEffect(() => setF(state.settings), [state.settings]);
   const dirty = JSON.stringify(f) !== JSON.stringify(state.settings);
+  const guard = useLeaveGuard(dirty, { title: 'Leave without saving?', body: 'Your changes to Settings haven’t been saved.' });
+
+  const downloadBackup = () => {
+    const blob = new Blob([JSON.stringify(makeBackup(state), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `xcelpay-backup-${format(new Date(), 'yyyy-MM-dd')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    dispatch({ type: 'backedUp' });
+    notify('Backup downloaded');
+  };
+  const pickBackup = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        setRestore(readBackup(String(reader.result)));
+        setRestoreError('');
+      } catch (err) {
+        setRestoreError(err.message);
+      }
+    };
+    reader.readAsText(file);
+  };
+  const doRestore = () => {
+    dispatch({ type: 'replace', state: { ...restore.state, meta: state.meta } });
+    setRestore(null);
+    notify('Backup restored');
+  };
 
   const setCompany = (k) => (e) => { setF({ ...f, company: { ...f.company, [k]: e.target.value } }); setErrors({ ...errors, [k]: undefined }); };
   const setBank = (k) => (e) => setF({ ...f, bank: { ...f.bank, [k]: e.target.value } });
@@ -144,6 +184,38 @@ export default function Settings() {
     </Section>
   );
 
+  const backup = (
+    <Section title="Backup" caption="Your invoices are stored only in this browser. Download a backup regularly and keep it somewhere safe.">
+      <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
+        Last backup: {state.meta?.lastBackupAt ? formatDateTime(state.meta.lastBackupAt) : 'never'}
+      </Typography>
+      {restoreError && <Banner tone="overdue">{restoreError}</Banner>}
+      <Stack direction={desktop ? 'row' : 'column'} spacing={1.5}>
+        <Button variant="contained" startIcon={<FileDownloadOutlined />} onClick={downloadBackup}>Download backup</Button>
+        <Button variant="outlined" startIcon={<RestoreRounded />} onClick={() => backupRef.current?.click()}>Restore from backup</Button>
+        <input ref={backupRef} type="file" accept="application/json,.json" hidden onChange={pickBackup} aria-label="Choose a backup file" />
+      </Stack>
+    </Section>
+  );
+
+  const restoreDialog = (
+    <Dialog open={Boolean(restore)} onClose={() => setRestore(null)} aria-labelledby="restore-title" PaperProps={{ sx: { width: 460, maxWidth: 'calc(100% - 32px)', p: 3.5 } }}>
+      {restore && (
+        <>
+          <Typography id="restore-title" variant="h1" component="h2" sx={{ mb: 1.5 }}>Restore this backup?</Typography>
+          <Typography sx={{ fontSize: 15, lineHeight: '22px', color: tokens.ink700 }}>
+            The backup{restore.exportedAt ? ` from ${formatDate(restore.exportedAt)}` : ''} has {plural(restore.state.invoices.length, 'invoice')} and {plural(restore.state.clients.length, 'client')}.
+            It replaces everything in this browser now: {plural(state.invoices.length, 'invoice')}, {plural(state.clients.length, 'client')} and your settings. You can’t undo this.
+          </Typography>
+          <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 3 }}>
+            <Button variant="outlined" onClick={() => setRestore(null)}>Cancel</Button>
+            <Button onClick={doRestore} sx={{ bgcolor: tokens.status.overdue.bg, color: tokens.status.overdue.fg, '&:hover': { bgcolor: '#F9D5D0' } }}>Replace everything</Button>
+          </Stack>
+        </>
+      )}
+    </Dialog>
+  );
+
   const saveBtn = <Button variant="contained" onClick={save} disabled={!dirty} fullWidth={!desktop}>{dirty ? 'Save changes' : 'Saved'}</Button>;
 
   return (
@@ -157,17 +229,20 @@ export default function Settings() {
       {desktop ? (
         <Stack direction="row" spacing={3} alignItems="flex-start">
           <Stack spacing={3} sx={{ flex: 1, minWidth: 0 }}>{company}{bank}</Stack>
-          <Stack spacing={3} sx={{ width: 440, flexShrink: 0 }}>{money}{defaults}</Stack>
+          <Stack spacing={3} sx={{ width: 440, flexShrink: 0 }}>{money}{defaults}{backup}</Stack>
         </Stack>
       ) : (
         <>
           {company}{money}{defaults}{bank}
           {saveBtn}
+          {backup}
         </>
       )}
       <Typography variant="caption" color="text.secondary">
         Everything is saved in this browser only. Clearing your browser data removes your invoices.
       </Typography>
+      {restoreDialog}
+      {guard.dialog}
     </Stack>
   );
 }

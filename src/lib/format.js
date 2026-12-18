@@ -58,14 +58,45 @@ export function initials(name = '') {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+// Reads a typed amount. South Africa writes thousands with a space and cents with a comma
+// ("12 000,50"), but people also type "12000.50" or "12,000.50". A single separator followed
+// by exactly three digits ("12,000" or "1.500") could mean thousands or decimals, so it's
+// reported as ambiguous rather than guessed.
+export function readAmount(input) {
+  if (typeof input === 'number') return { value: input, ambiguous: false, invalid: !Number.isFinite(input) };
+  const raw = String(input ?? '').trim();
+  if (!raw) return { value: 0, ambiguous: false, invalid: false, empty: true };
+  const cleaned = raw.replace(/[\s\u00A0\u202F']/g, '').replace(/^[^\d,.-]+/, '');
+  if (!/^-?[\d.,]+$/.test(cleaned)) return { value: NaN, ambiguous: false, invalid: true };
+  const commas = (cleaned.match(/,/g) || []).length;
+  const dots = (cleaned.match(/\./g) || []).length;
+  let normalised = cleaned;
+  if (commas && dots) {
+    // The later separator is the decimal mark; the other groups thousands.
+    const dec = cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.') ? ',' : '.';
+    const thou = dec === ',' ? '.' : ',';
+    if ((cleaned.match(new RegExp('\\' + dec, 'g')) || []).length > 1) return { value: NaN, ambiguous: false, invalid: true };
+    normalised = cleaned.split(thou).join('').replace(dec, '.');
+  } else if (commas || dots) {
+    const sep = commas ? ',' : '.';
+    const count = commas || dots;
+    const parts = cleaned.split(sep);
+    if (count > 1) {
+      if (!parts.slice(1).every((p) => p.length === 3)) return { value: NaN, ambiguous: false, invalid: true };
+      normalised = parts.join('');
+    } else if (parts[1].length === 3 && parts[0].replace('-', '').length >= 1 && parts[0].replace('-', '') !== '0') {
+      return { value: NaN, ambiguous: true, invalid: false, options: [Number(parts.join('')), Number(parts.join('.'))] };
+    } else {
+      normalised = parts.join('.');
+    }
+  }
+  const n = Number(normalised);
+  return Number.isFinite(n) ? { value: n, ambiguous: false, invalid: false } : { value: NaN, ambiguous: false, invalid: true };
+}
+
 export function parseAmount(input) {
-  if (typeof input === 'number') return input;
-  if (!input) return 0;
-  // Accept "1 234,50", "1234.50", "R 1 234,50".
-  const cleaned = String(input).replace(/[^\d,.-]/g, '');
-  const normalised = cleaned.includes(',') && !cleaned.includes('.') ? cleaned.replace(',', '.') : cleaned.replace(/,/g, '');
-  const n = parseFloat(normalised);
-  return Number.isFinite(n) ? n : 0;
+  const r = readAmount(input);
+  return Number.isFinite(r.value) ? r.value : 0;
 }
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
