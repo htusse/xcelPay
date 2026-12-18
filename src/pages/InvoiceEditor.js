@@ -17,11 +17,11 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import { tokens } from '../theme';
 import { useStore, newInvoice } from '../lib/store';
-import { formatMoney, formatDate, parseAmount, readAmount, plural } from '../lib/format';
+import { formatMoney, formatDate, parseAmount, readAmount, plural, formatQty } from '../lib/format';
 import {
   TERM_OPTIONS, dueDateFor, totals, lineTotal, nextInvoiceNumber, validateStep, validateItem, newId, termsLabel,
 } from '../lib/invoice';
-import { Card, Field, Avatar, Banner, Pill, DashedAdd, Sheet, KV, useIsDesktop, PageTitle } from '../components/ui';
+import { Card, Field, Avatar, Banner, Pill, DashedAdd, Sheet, KV, useIsDesktop, useIsWide, PageTitle } from '../components/ui';
 import { PdfPreview } from '../components/InvoicePDF';
 import ClientDialog from '../components/ClientDialog';
 import { useNotify } from '../components/Notify';
@@ -105,7 +105,7 @@ function StepClient({ inv, setClient, error, desktop }) {
         </Box>
       )}
       {error && <Banner tone="overdue">{error}</Banner>}
-      <Box role="radiogroup" aria-label="Client" sx={{ display: 'grid', gridTemplateColumns: desktop ? '1fr 1fr' : '1fr', gap: 1.25 }}>
+      <Box role="radiogroup" aria-label="Client" sx={{ display: 'grid', gridTemplateColumns: desktop ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: 1.25 }}>
         {list.map((c) => {
           const on = inv.clientId === c.id;
           return (
@@ -246,7 +246,7 @@ function ItemCard({ item, currency, onEdit, onRemove, error }) {
       >
         <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{item.description || 'No description'}</Typography>
         <Stack direction="row" justifyContent="space-between">
-          <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{item.quantity} × {formatMoney(item.unitPrice, currency)}</Typography>
+          <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{formatQty(item.quantity)} × {formatMoney(item.unitPrice, currency)}</Typography>
         </Stack>
       </ButtonBase>
       <IconButton aria-label={`Options for ${item.description || 'item'}`} onClick={(e) => setAnchor(e.currentTarget)} sx={{ position: 'absolute', top: 6, right: 6 }}>
@@ -418,7 +418,7 @@ function StepReview({ inv, jump, desktop }) {
     </ReviewBlock>,
     <ReviewBlock key="i" title="Items" onEdit={() => jump(1)}>
       {inv.items.map((it) => (
-        <KV key={it.id} k={<Box component="span" sx={{ color: 'text.primary' }}>{it.description}{Number(it.quantity) !== 1 ? ` × ${it.quantity}` : ''}</Box>} v={formatMoney(lineTotal(it), inv.currency)} />
+        <KV key={it.id} k={<Box component="span" sx={{ color: 'text.primary' }}>{it.description}{Number(it.quantity) !== 1 ? ` × ${formatQty(it.quantity)}` : ''}</Box>} v={formatMoney(lineTotal(it), inv.currency)} />
       ))}
       <KV k={inv.vatEnabled ? `VAT (${inv.vatRate}%)` : 'VAT'} v={inv.vatEnabled ? formatMoney(t.vat, inv.currency) : 'Not charged'} muted={!inv.vatEnabled} />
       <KV k="Total" v={formatMoney(t.total, inv.currency)} strong />
@@ -442,6 +442,7 @@ export default function InvoiceEditor() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const desktop = useIsDesktop();
+  const wide = useIsWide();
   const notify = useNotify();
   const { state, dispatch } = useStore();
   const existing = id ? state.invoices.find((i) => i.id === id) : null;
@@ -452,7 +453,8 @@ export default function InvoiceEditor() {
     const fresh = newInvoice({ ...state, clientId: params.get('client') });
     return { ...fresh, number: nextInvoiceNumber(state.invoices, state.settings.numberPrefix) };
   });
-  const [step, setStep] = useState(() => (existing ? 1 : params.get('client') ? 1 : 0));
+  const startStep = params.has('step') ? Math.min(3, Math.max(0, Number(params.get('step')) || 0)) : null;
+  const [step, setStep] = useState(() => (existing ? startStep ?? 1 : params.get('client') ? 1 : 0));
   const [maxReached, setMaxReached] = useState(existing ? 3 : params.get('client') ? 1 : 0);
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(false);
@@ -655,7 +657,7 @@ export default function InvoiceEditor() {
         {sentBanner}
         {guard.dialog}
         <DesktopStepper step={step} onJump={jump} maxReached={maxReached} />
-        <Stack direction="row" spacing={3} alignItems="flex-start">
+        <Stack direction={wide ? 'row' : 'column'} spacing={3} alignItems={wide ? 'flex-start' : 'stretch'}>
           <Stack spacing={2} sx={{ flex: 1, minWidth: 0 }}>
             <Card pad={3} gap={2}>{stepBody}</Card>
             <Stack direction="row" justifyContent="space-between">
@@ -663,7 +665,7 @@ export default function InvoiceEditor() {
               {nextLabel ? <Button variant="contained" onClick={next}>{nextLabel}</Button> : <Stack direction="row" spacing={1.5}>{finishButtons}</Stack>}
             </Stack>
           </Stack>
-          <Box sx={{ width: step === 3 ? 400 : 320, flexShrink: 0, position: 'sticky', top: 24 }}>{aside}</Box>
+          <Box sx={wide ? { width: step === 3 ? 400 : 320, flexShrink: 0, position: 'sticky', top: 24 } : { maxWidth: step === 3 ? 560 : 'none' }}>{aside}</Box>
         </Stack>
       </Stack>
     );

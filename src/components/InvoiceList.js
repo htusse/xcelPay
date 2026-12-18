@@ -7,12 +7,15 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { tokens } from '../theme';
-import { StatusChip } from './ui';
+import { StatusChip, useIsWide } from './ui';
 import { formatMoney, formatDate } from '../lib/format';
-import { displayStatus, dueText, totals } from '../lib/invoice';
+import { displayStatus, dueText, totals, STATUS_LABEL } from '../lib/invoice';
 import { useStore } from '../lib/store';
 import { useNotify } from './Notify';
 import ConfirmDelete from './ConfirmDelete';
+
+// Readable by screen readers, invisible on screen.
+const visuallyHidden = { border: 0, clip: 'rect(0 0 0 0)', height: '1px', margin: '-1px', overflow: 'hidden', padding: 0, position: 'absolute', whiteSpace: 'nowrap', width: '1px' };
 
 const subColor = (s) => (s === 'overdue' ? tokens.status.overdue.fg : tokens.ink500);
 
@@ -104,7 +107,11 @@ export function Table({ columns, rows, onRowClick, footer, ariaLabel }) {
       <Box role="row" sx={{ display: 'flex', gap: 2, px: 2.5, py: 1.5, bgcolor: tokens.canvas, borderBottom: `1px solid ${tokens.line}` }}>
         {columns.map((c) => (
           <Box role="columnheader" key={c.key} sx={cellSx(c)}>
-            <Typography variant="overline" color="text.secondary">{c.label}</Typography>
+            {c.label ? (
+              <Typography variant="overline" color="text.secondary">{c.label}</Typography>
+            ) : (
+              <Box component="span" sx={visuallyHidden}>{c.srLabel || 'Actions'}</Box>
+            )}
           </Box>
         ))}
       </Box>
@@ -113,7 +120,11 @@ export function Table({ columns, rows, onRowClick, footer, ariaLabel }) {
           role="row"
           key={r.key}
           onClick={onRowClick ? () => onRowClick(r) : undefined}
+          tabIndex={onRowClick ? 0 : undefined}
+          aria-label={onRowClick ? r.label : undefined}
+          onKeyDown={onRowClick ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onRowClick(r); } } : undefined}
           sx={{
+            '&:focus-visible': { outline: `2px solid ${tokens.brand600}`, outlineOffset: -2 },
             display: 'flex', gap: 2, px: 2.5, py: 1.75, alignItems: 'center',
             borderBottom: i < rows.length - 1 || footer ? `1px solid ${tokens.line}` : 'none',
             cursor: onRowClick ? 'pointer' : 'default', '&:hover': onRowClick ? { bgcolor: tokens.canvas } : undefined,
@@ -133,6 +144,7 @@ const text = (v, sx) => <Typography noWrap sx={{ fontSize: 14, ...sx }}>{v}</Typ
 
 export function InvoiceTable({ invoices, compact, footer, hideClient }) {
   const navigate = useNavigate();
+  const wide = useIsWide();
   const columns = compact
     ? [
         { key: 'client', label: 'Client' },
@@ -143,7 +155,7 @@ export function InvoiceTable({ invoices, compact, footer, hideClient }) {
     : [
         { key: 'number', label: 'Invoice', width: 130 },
         ...(hideClient ? [] : [{ key: 'client', label: 'Client' }]),
-        { key: 'issued', label: 'Issued', width: hideClient ? undefined : 120 },
+        ...(wide || hideClient ? [{ key: 'issued', label: 'Issued', width: hideClient ? undefined : 120 }] : []),
         { key: 'due', label: 'Due', width: 120 },
         { key: 'status', label: 'Status', width: 120 },
         { key: 'amount', label: 'Amount', width: 140, align: 'right' },
@@ -154,6 +166,7 @@ export function InvoiceTable({ invoices, compact, footer, hideClient }) {
     return {
       key: inv.id,
       id: inv.id,
+      label: `${inv.number || 'Draft'}, ${inv.client?.name || 'no client'}, ${formatMoney(totals(inv).total, inv.currency)}, ${STATUS_LABEL[s]}`,
       cells: {
         number: text(inv.number || 'Draft', { fontWeight: 500 }),
         client: compact ? (

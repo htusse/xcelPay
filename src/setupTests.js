@@ -8,7 +8,8 @@ global.TextDecoder = global.TextDecoder || TextDecoder;
 // Default to the desktop layout in tests unless a test overrides matchMedia.
 if (!window.matchMedia) {
   window.matchMedia = (query) => ({
-    matches: /min-width:\s*900/.test(query),
+    // Behave like a 1440px-wide desktop: any min-width up to 1440 matches.
+    matches: (() => { const m = /min-width:\s*([\d.]+)px/.exec(query); return m ? Number(m[1]) <= 1440 : false; })(),
     media: query,
     onchange: null,
     addListener() {},

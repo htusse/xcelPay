@@ -126,3 +126,31 @@ test('a backup round-trips and bad files are refused with a clear message', () =
   expect(() => readBackup('not json')).toThrow(/isn’t an XcelPay backup/);
   expect(() => readBackup(JSON.stringify({ invoices: [] }))).toThrow(/isn’t an XcelPay backup/);
 });
+
+// ---- Layout and sending fixes ----
+import { formatQty } from './format';
+import { sendProblems } from './invoice';
+import { paginate } from '../components/InvoicePDF';
+
+test('quantities use a decimal comma', () => {
+  expect(formatQty(1.5)).toBe('1,5');
+  expect(formatQty(16)).toBe('16');
+});
+
+test('an incomplete draft lists what stops it being sent', () => {
+  const draft = { id: 'd', number: 'INV-26-0009', clientId: null, items: [], issueDate: '2026-12-01', status: 'draft' };
+  const p = sendProblems(draft, []);
+  expect(p.step).toBe(0);
+  expect(p.items).toEqual(['choose a client', 'add at least one line item']);
+  expect(sendProblems({ ...draft, clientId: 'c', items: [{ description: 'x', quantity: 1, unitPrice: 5 }] }, [])).toBeNull();
+});
+
+test('PDF rows are never split, and totals get room on the last page', () => {
+  const base = { first: 400, cont: 40, head: 35, foot: 30, bottom: 300 };
+  expect(paginate({ ...base, rows: [50, 50] })).toEqual([[0, 1]]);
+  const many = paginate({ ...base, rows: Array(40).fill(60) });
+  expect(many.flat()).toEqual([...Array(40).keys()]);
+  expect(many.length).toBeGreaterThan(2);
+  // fits rows but not the totals block: totals move to their own page
+  expect(paginate({ ...base, rows: Array(7).fill(60) }).slice(-1)[0]).toEqual([]);
+});

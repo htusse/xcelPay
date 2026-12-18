@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Stack } from '@mui/material';
-import { Sheet, Field, Banner, useIsDesktop } from './ui';
+import { Sheet, Field, Banner, useDialogMode } from './ui';
 import { useStore } from '../lib/store';
 import { newId, validateClient } from '../lib/invoice';
 import { useNotify } from './Notify';
@@ -8,7 +8,7 @@ import { useNotify } from './Notify';
 const blank = { name: '', email: '', phone: '', address: '', vatNumber: '' };
 
 export default function ClientDialog({ open, onClose, client, onSaved }) {
-  const desktop = useIsDesktop();
+  const desktop = useDialogMode();
   const { dispatch } = useStore();
   const notify = useNotify();
   const [form, setForm] = useState(blank);

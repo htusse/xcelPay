@@ -152,3 +152,25 @@ export function validateStep(step, inv, invoices) {
   }
   return e;
 }
+
+// What stops a draft from being sent, in plain words, plus the editor step to fix it at.
+export function sendProblems(inv, invoices) {
+  const out = [];
+  let step = null;
+  const e0 = validateStep(0, inv, invoices);
+  if (Object.keys(e0).length) { out.push('choose a client'); step = 0; }
+  const e1 = validateStep(1, inv, invoices);
+  if (e1.items) out.push('add at least one line item');
+  else if (Object.keys(e1).length) out.push('fix a line item');
+  if (Object.keys(e1).length && step === null) step = 1;
+  const e2 = validateStep(2, inv, invoices);
+  if (e2.number) out.push(e2.number === 'Enter an invoice number' ? 'add an invoice number' : 'change the invoice number (another invoice uses it)');
+  if (e2.issueDate) out.push('add the issue date');
+  if (Object.keys(e2).length && step === null) step = 2;
+  return out.length ? { step, items: out } : null;
+}
+
+export function joinList(items) {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}

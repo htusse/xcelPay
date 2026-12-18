@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Box, Typography, Button, Dialog, Stack } from '@mui/material';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { tokens } from '../theme';
-import { Sheet, useIsDesktop } from './ui';
+import { Sheet, useDialogMode } from './ui';
 import { useStore } from '../lib/store';
 import { formatMoney } from '../lib/format';
 import { totals, displayStatus, STATUS_LABEL } from '../lib/invoice';
@@ -12,7 +12,7 @@ import { useNotify } from './Notify';
 const dangerSx = { bgcolor: tokens.status.overdue.bg, color: tokens.status.overdue.fg, '&:hover': { bgcolor: '#F9D5D0' } };
 
 export default function ConfirmDelete({ open, invoice, onClose, afterDelete }) {
-  const desktop = useIsDesktop();
+  const desktop = useDialogMode();
   const { dispatch } = useStore();
   const navigate = useNavigate();
   const notify = useNotify();

@@ -93,13 +93,14 @@ export default function Clients() {
             { key: 'count', label: 'Invoices', width: 110 },
             { key: 'last', label: 'Last invoice', width: 150 },
             { key: 'out', label: 'Outstanding', width: 170, align: 'right' },
-            { key: 'go', label: '', width: 24, align: 'right' },
+            { key: 'go', label: '', srLabel: 'Open', width: 24, align: 'right' },
           ]}
           rows={list.map((c) => {
             const st = clientStats(c.id, invoices, cur);
             return {
               key: c.id,
               id: c.id,
+              label: `${c.name}, ${formatMoney(st.outstanding, cur)} outstanding`,
               cells: {
                 client: (
                   <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>

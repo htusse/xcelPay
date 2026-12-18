@@ -99,4 +99,10 @@ export function parseAmount(input) {
   return Number.isFinite(r.value) ? r.value : 0;
 }
 
+export function formatQty(q) {
+  const n = Number(q);
+  if (!Number.isFinite(n)) return '';
+  return new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(n).replace(/[\s\u202F]/g, '\u00A0');
+}
+
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
