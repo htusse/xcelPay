@@ -32,7 +32,10 @@ export function AppRoutes() {
   );
 }
 
-export default function App({ initialState, storage, Router = BrowserRouter, routerProps }) {
+// On GitHub Pages the app lives under /xcelPay, so routes need that prefix (PUBLIC_URL is "" locally).
+const defaultRouterProps = { basename: process.env.PUBLIC_URL || undefined };
+
+export default function App({ initialState, storage, Router = BrowserRouter, routerProps = defaultRouterProps }) {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
