@@ -174,3 +174,17 @@ export function joinList(items) {
   if (items.length < 2) return items.join('');
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
+
+// Unpaid amounts in currencies other than the main one, so a currency change never hides them.
+export function otherCurrencyOutstanding(invoices, currency, today = new Date()) {
+  const by = new Map();
+  invoices.forEach((i) => {
+    const c = i.currency || currency;
+    if (c === currency || !['sent', 'overdue'].includes(displayStatus(i, today))) return;
+    const cur = by.get(c) || { currency: c, amount: 0, count: 0 };
+    cur.amount += totals(i).total;
+    cur.count += 1;
+    by.set(c, cur);
+  });
+  return [...by.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+}

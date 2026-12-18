@@ -61,7 +61,8 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
     }
     const params = new URLSearchParams({ subject: form.subject, body: form.body });
     if (form.copy && settings.company.email) params.set('bcc', settings.company.email);
-    const href = `mailto:${encodeURIComponent(form.to.trim())}?${params.toString().replace(/\+/g, '%20')}`;
+    // "@" stays literal: some mail apps don't decode %40 and show a broken address.
+    const href = `mailto:${encodeURIComponent(form.to.trim())}?${params.toString().replace(/\+/g, '%20')}`.replace(/%40/g, '@');
     window.location.href = href;
     if (mode === 'send') dispatch({ type: 'markSent', id: invoice.id });
     if (mode === 'remind') dispatch({ type: 'logReminder', id: invoice.id });

@@ -119,3 +119,10 @@ test('settings dropdowns are named for screen readers', () => {
   expect(screen.getByRole('combobox', { name: /Currency/ })).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: /Payment terms/ })).toBeInTheDocument();
 });
+
+test('the dashboard lists amounts owed in other currencies', () => {
+  const s = sentState();
+  s.invoices.push({ ...s.invoices[0], id: 'u1', number: 'INV-25-0007', currency: 'USD', items: [{ id: 'b', description: 'Old work', quantity: 2, unitPrice: 250 }] });
+  renderAt('/', s);
+  expect(screen.getByText(/Also outstanding in other currencies/)).toHaveTextContent(/US\$\s?500,00 \(1 invoice\)/);
+});

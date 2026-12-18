@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Box, Typography, Paper, TextField, Dialog, Drawer, IconButton, Stack, useMediaQuery, ButtonBase,
 } from '@mui/material';
@@ -107,6 +107,43 @@ export function Avatar({ name, size = 40, dark = false }) {
   );
 }
 
+// Kept for callers that only need a rough size from the text length.
+export function fitSize(text, steps) {
+  const n = String(text).length;
+  const hit = steps.find(([max]) => n <= max);
+  return hit ? hit[1] : steps[steps.length - 1][1];
+}
+
+// One-line text that shrinks until it fits its container (e.g. R 222 243 622,09 on a 320px
+// phone), between max and min font sizes. Re-measures when the container resizes.
+export function FitText({ children, max, min = 14, variant, sx, ...rest }) {
+  const ref = useRef(null);
+  const [size, setSize] = useState(max);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const fit = () => {
+      let s = max;
+      el.style.fontSize = `${s}px`;
+      while (s > min && el.scrollWidth > el.clientWidth + 0.5) {
+        s -= 1;
+        el.style.fontSize = `${s}px`;
+      }
+      setSize(s);
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.parentElement || el);
+    return () => ro.disconnect();
+  }, [children, max, min]);
+  return (
+    <Typography ref={ref} variant={variant} sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'clip', lineHeight: 1.2, width: '100%', ...sx, fontSize: size }} {...rest}>
+      {children}
+    </Typography>
+  );
+}
+
 export function Stat({ label, amount, sub, icon: Icon, tone = 'draft' }) {
   const s = tokens.status[tone];
   return (
@@ -117,7 +154,7 @@ export function Stat({ label, amount, sub, icon: Icon, tone = 'draft' }) {
         </Box>
         <Typography variant="body2" sx={{ fontSize: 13, color: tokens.ink700 }}>{label}</Typography>
       </Stack>
-      <Typography variant="h2" sx={{ whiteSpace: 'nowrap' }}>{amount}</Typography>
+      <FitText variant="h2" max={20} min={13}>{amount}</FitText>
       <Typography variant="caption" color="text.secondary">{sub}</Typography>
     </Card>
   );
@@ -127,7 +164,7 @@ export function HeroStat({ label = 'Outstanding', amount, sub, large }) {
   return (
     <Box sx={{ p: 2.5, borderRadius: large ? 5 : 4, bgcolor: tokens.ink900, color: '#fff', display: 'flex', flexDirection: 'column', gap: 0.75, flex: 1, minWidth: 0 }}>
       <Typography variant="overline" sx={{ color: tokens.ink300 }}>{label}</Typography>
-      <Typography variant={large ? 'amountL' : 'amount'} sx={{ whiteSpace: 'nowrap' }}>{amount}</Typography>
+      <FitText variant={large ? 'amountL' : 'amount'} max={large ? 40 : 28} min={18}>{amount}</FitText>
       <Typography variant="body2" sx={{ color: tokens.ink300, fontSize: large ? 14 : 13 }}>{sub}</Typography>
     </Box>
   );
