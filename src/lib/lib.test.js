@@ -1,0 +1,85 @@
+import { formatMoney, parseAmount } from './format';
+import { totals, displayStatus, nextInvoiceNumber, summarise, dueDateFor, validateClient } from './invoice';
+import { migrateLegacy, loadState, STORAGE_KEY } from './store';
+
+const inv = (o = {}) => ({
+  id: 'i', number: 'INV-26-0001', currency: 'ZAR', status: 'sent', vatEnabled: false, vatRate: 15,
+  issueDate: '2026-12-01', dueDate: '2026-12-16', items: [{ id: 'a', description: 'Design', quantity: 2, unitPrice: 1000.5 }], ...o,
+});
+
+test('formats rand the South African way', () => {
+  const plain = (s) => s.replace(/\u00A0/g, ' ');
+  expect(plain(formatMoney(18400, 'ZAR'))).toBe('R 18 400,00');
+  expect(plain(formatMoney(0, 'ZAR'))).toBe('R 0,00');
+  expect(formatMoney(18400, 'ZAR')).not.toMatch(/ /);
+});
+
+test('parses typed amounts in either decimal style', () => {
+  expect(parseAmount('1 234,50')).toBe(1234.5);
+  expect(parseAmount('1234.50')).toBe(1234.5);
+  expect(parseAmount('R 400')).toBe(400);
+});
+
+test('VAT is only added when switched on', () => {
+  expect(totals(inv())).toEqual({ subtotal: 2001, vat: 0, total: 2001 });
+  expect(totals(inv({ vatEnabled: true }))).toEqual({ subtotal: 2001, vat: 300.15, total: 2301.15 });
+});
+
+test('overdue is derived from the due date', () => {
+  const today = new Date('2026-12-17T10:00:00');
+  expect(displayStatus(inv(), today)).toBe('overdue');
+  expect(displayStatus(inv({ dueDate: '2026-12-17' }), today)).toBe('sent');
+  expect(displayStatus(inv({ status: 'paid' }), today)).toBe('paid');
+  expect(displayStatus(inv({ status: 'draft' }), today)).toBe('draft');
+});
+
+test('numbers invoices per year', () => {
+  const d = new Date('2026-05-01');
+  expect(nextInvoiceNumber([], 'INV', d)).toBe('INV-26-0001');
+  expect(nextInvoiceNumber([{ number: 'INV-26-0041' }, { number: 'INV-25-0099' }], 'INV', d)).toBe('INV-26-0042');
+});
+
+test('due date follows terms', () => {
+  expect(dueDateFor('2026-12-14', 15)).toBe('2026-12-29');
+  expect(dueDateFor('2026-12-14', 0)).toBe('2026-12-14');
+});
+
+test('summary counts only the chosen currency', () => {
+  const today = new Date('2026-12-17T10:00:00');
+  const s = summarise([inv(), inv({ id: 'j', currency: 'USD' }), inv({ id: 'k', status: 'paid', paidAt: '2026-12-05T10:00:00Z' })], 'ZAR', today);
+  expect(s.outstanding).toEqual({ amount: 2001, count: 1 });
+  expect(s.overdue.count).toBe(1);
+  expect(s.paidThisMonth).toEqual({ amount: 2001, count: 1 });
+  expect(s.otherCurrencies).toBe(1);
+});
+
+test('client VAT number is optional; email is checked', () => {
+  expect(validateClient({ name: 'A', email: 'a@b.co.za' })).toEqual({});
+  expect(validateClient({ name: '', email: 'nope' })).toHaveProperty('email');
+});
+
+test('migrates invoices saved by the old app without losing data', () => {
+  const legacy = [{
+    invoiceNumber: 'INV-25-0001', date: '2025-06-01', dueDate: '2025-07-01', paymentTerms: 'net30', taxRate: 0.1,
+    clientName: 'Acme', clientEmail: 'a@acme.com', clientPhone: '', clientAddress: '1 Road', clientTaxId: 'ABC12345',
+    items: [{ description: 'Work', quantity: 3, price: 100 }], notes: 'Thanks', terms: 'Net 30',
+    companyInfo: { companyName: 'Xcellence Tech', taxId: 'X1234567', address: 'Pretoria', phone: '0123', email: 'h@x.co', bankAccount: '123' },
+  }];
+  const s = migrateLegacy(legacy);
+  expect(s.clients).toHaveLength(1);
+  const i = s.invoices[0];
+  expect(i.currency).toBe('USD');
+  expect(i.items[0]).toMatchObject({ quantity: 3, unitPrice: 100 });
+  expect(i.vatEnabled).toBe(true);
+  expect(i.vatRate).toBe(10);
+  expect(i.notes).toBe('Thanks\n\nNet 30');
+  expect(s.settings.company.name).toBe('Xcellence Tech');
+  expect(s.settings.vatRegistered).toBe(false);
+});
+
+test('loadState prefers the new key and falls back to the old one', () => {
+  const mem = (data) => ({ getItem: (k) => data[k] ?? null, setItem() {} });
+  expect(loadState(mem({})).invoices).toEqual([]);
+  expect(loadState(mem({ invoices: JSON.stringify([{ invoiceNumber: 'INV-25-0001', items: [], companyInfo: {} }]) })).invoices).toHaveLength(1);
+  expect(loadState(mem({ [STORAGE_KEY]: JSON.stringify({ invoices: [{ id: 'x' }], clients: [] }) })).settings.currency).toBe('ZAR');
+});

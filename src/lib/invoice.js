@@ -1,0 +1,139 @@
+import { addDays, differenceInCalendarDays, startOfDay, isSameMonth } from 'date-fns';
+import { toDate, isoDate } from './format';
+
+export const TERM_OPTIONS = [
+  { days: 0, label: 'On receipt' },
+  { days: 15, label: '15 days' },
+  { days: 30, label: '30 days' },
+  { days: 45, label: '45 days' },
+  { days: 60, label: '60 days' },
+];
+
+export const termsLabel = (days) =>
+  Number(days) === 0 ? 'On receipt' : `${days} days`;
+
+export const STATUSES = ['draft', 'sent', 'paid', 'overdue'];
+
+export const STATUS_LABEL = { draft: 'Draft', sent: 'Sent', paid: 'Paid', overdue: 'Overdue' };
+
+export const newId = (prefix) =>
+  `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+export function dueDateFor(issueDate, termsDays) {
+  const d = toDate(issueDate) || new Date();
+  return isoDate(addDays(d, Number(termsDays) || 0));
+}
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export function lineTotal(item) {
+  return round2((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0));
+}
+
+export function totals(invoice) {
+  const subtotal = round2((invoice.items || []).reduce((s, i) => s + lineTotal(i), 0));
+  const vat = invoice.vatEnabled ? round2((subtotal * (Number(invoice.vatRate) || 0)) / 100) : 0;
+  return { subtotal, vat, total: round2(subtotal + vat) };
+}
+
+// Stored status is draft | sent | paid. "Overdue" is derived: sent and past its due date.
+export function displayStatus(invoice, today = new Date()) {
+  if (invoice.status === 'paid') return 'paid';
+  if (invoice.status === 'draft') return 'draft';
+  const due = toDate(invoice.dueDate);
+  if (due && differenceInCalendarDays(startOfDay(today), due) > 0) return 'overdue';
+  return 'sent';
+}
+
+export function daysOverdue(invoice, today = new Date()) {
+  const due = toDate(invoice.dueDate);
+  return due ? Math.max(0, differenceInCalendarDays(startOfDay(today), due)) : 0;
+}
+
+export function daysUntilDue(invoice, today = new Date()) {
+  const due = toDate(invoice.dueDate);
+  return due ? differenceInCalendarDays(due, startOfDay(today)) : null;
+}
+
+export function dueText(invoice, today = new Date()) {
+  const s = displayStatus(invoice, today);
+  if (s === 'draft') return 'Not sent yet';
+  if (s === 'paid') return 'Paid';
+  if (s === 'overdue') {
+    const d = daysOverdue(invoice, today);
+    return `${d} ${d === 1 ? 'day' : 'days'} overdue`;
+  }
+  const d = daysUntilDue(invoice, today);
+  if (d === 0) return 'Due today';
+  if (d === 1) return 'Due tomorrow';
+  return `Due in ${d} days`;
+}
+
+export function nextInvoiceNumber(invoices, prefix = 'INV', date = new Date()) {
+  const yy = String(date.getFullYear()).slice(-2);
+  const head = `${prefix}-${yy}-`;
+  let max = 0;
+  invoices.forEach((inv) => {
+    if (inv.number && inv.number.startsWith(head)) {
+      const n = parseInt(inv.number.slice(head.length), 10);
+      if (Number.isFinite(n) && n > max) max = n;
+    }
+  });
+  return `${head}${String(max + 1).padStart(4, '0')}`;
+}
+
+export function summarise(invoices, currency, today = new Date()) {
+  const mine = invoices.filter((i) => (i.currency || currency) === currency);
+  const unpaid = mine.filter((i) => ['sent', 'overdue'].includes(displayStatus(i, today)));
+  const overdue = unpaid.filter((i) => displayStatus(i, today) === 'overdue');
+  const paidThisMonth = mine.filter((i) => i.status === 'paid' && toDate(i.paidAt) && isSameMonth(toDate(i.paidAt), today));
+  const sum = (list) => list.reduce((s, i) => s + totals(i).total, 0);
+  return {
+    outstanding: { amount: sum(unpaid), count: unpaid.length },
+    overdue: { amount: sum(overdue), count: overdue.length },
+    paidThisMonth: { amount: sum(paidThisMonth), count: paidThisMonth.length },
+    otherCurrencies: invoices.length - mine.length,
+  };
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const isEmail = (v) => EMAIL.test(String(v || '').trim());
+const PHONE = /^\+?[\d\s()-]{7,}$/;
+export const isPhone = (v) => PHONE.test(String(v || '').trim());
+
+export function validateClient(c) {
+  const e = {};
+  if (!c.name?.trim()) e.name = 'Enter the client or company name';
+  if (!c.email?.trim()) e.email = 'Enter an email address so you can send invoices';
+  else if (!isEmail(c.email)) e.email = 'Enter a full email address, like name@company.co.za';
+  if (c.phone?.trim() && !isPhone(c.phone)) e.phone = 'Enter a phone number, like +27 12 345 6789';
+  return e;
+}
+
+export function validateItem(item) {
+  const e = {};
+  if (!item.description?.trim()) e.description = 'Describe what you are billing for';
+  if (!(Number(item.quantity) > 0)) e.quantity = 'Must be more than 0';
+  if (Number(item.unitPrice) < 0 || item.unitPrice === '' || item.unitPrice === null) e.unitPrice = 'Enter a price';
+  return e;
+}
+
+export function validateStep(step, inv, invoices) {
+  const e = {};
+  if (step === 0 && !inv.clientId) e.client = 'Choose a client, or add a new one';
+  if (step === 1) {
+    if (!inv.items.length) e.items = 'Add at least one line item';
+    inv.items.forEach((it, i) => {
+      const ie = validateItem(it);
+      if (Object.keys(ie).length) e[`item${i}`] = ie;
+    });
+  }
+  if (step === 2) {
+    if (!inv.number?.trim()) e.number = 'Enter an invoice number';
+    else if (invoices.some((o) => o.id !== inv.id && o.number === inv.number.trim()))
+      e.number = 'Another invoice already uses this number';
+    if (!toDate(inv.issueDate)) e.issueDate = 'Enter the issue date';
+    if (inv.vatEnabled && !(Number(inv.vatRate) >= 0)) e.vatRate = 'Enter a VAT rate';
+  }
+  return e;
+}
