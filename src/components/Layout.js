@@ -126,9 +126,10 @@ function BottomTabs() {
       aria-label="Main"
       sx={{
         position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 1100, bgcolor: '#fff', borderTop: `1px solid ${tokens.line}`,
-        display: 'flex', alignItems: 'center', px: 1, pt: 0.75, pb: 'calc(10px + env(safe-area-inset-bottom))',
+        pt: 0.75, pb: 'calc(10px + env(safe-area-inset-bottom))',
       }}
     >
+      <Box sx={{ display: 'flex', alignItems: 'center', px: 1, maxWidth: 720, mx: 'auto' }}>
       <TabItem {...NAV[0]} label="Home" />
       <TabItem {...NAV[1]} />
       <ButtonBase
@@ -140,6 +141,7 @@ function BottomTabs() {
       </ButtonBase>
       <TabItem {...NAV[2]} />
       <TabItem {...NAV[3]} />
+      </Box>
     </Box>
   );
 }
@@ -179,7 +181,7 @@ export default function Layout() {
   }
   return (
     <Box sx={{ minHeight: '100vh' }}>
-      <Box component="main" sx={{ px: fullScreen ? 0 : 2.5, pt: fullScreen ? 0 : 2.5, pb: fullScreen ? 0 : 'calc(110px + env(safe-area-inset-bottom))' }}>
+      <Box component="main" sx={{ maxWidth: 720, mx: 'auto', px: fullScreen ? 0 : 2.5, pt: fullScreen ? 0 : 2.5, pb: fullScreen ? 0 : 'calc(110px + env(safe-area-inset-bottom))' }}>
         {fullScreen ? <Box sx={{ px: 2.5, pt: 2 }}><SaveProblem /></Box> : <SaveProblem />}
         <Outlet />
       </Box>

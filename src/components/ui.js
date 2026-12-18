@@ -14,9 +14,23 @@ import { initials as getInitials } from '../lib/format';
 
 export const STATUS_ICON = { draft: EditOutlined, sent: SendOutlined, paid: CheckRounded, overdue: ErrorOutlineRounded };
 
+// Full desktop layout (sidebar, tables) from 1200px. Below that the phone layout is used,
+// centred on tablets, because the sidebar plus tables don't fit in 900–1199px.
 export function useIsDesktop() {
   const theme = useTheme();
-  return useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
+  return useMediaQuery(theme.breakpoints.up('lg'), { noSsr: true });
+}
+
+// Side panels (summary, needs attention, client details) sit beside the main content only
+// when there is room; otherwise they stack underneath.
+export function useIsWide() {
+  return useMediaQuery('(min-width:1360px)', { noSsr: true });
+}
+
+// Dialogs are centred from 600px; on phones they are bottom sheets.
+export function useDialogMode() {
+  const theme = useTheme();
+  return useMediaQuery(theme.breakpoints.up('sm'), { noSsr: true });
 }
 
 // Colour + icon + label, so status never depends on colour alone.
@@ -57,7 +71,7 @@ export function Field({ label, help, error, sx, id: idProp, select, children, ..
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0, ...sx }}>
       {label && (
-        <Typography component="label" htmlFor={id} sx={{ fontSize: 13, lineHeight: '18px', fontWeight: 500, color: 'text.primary', opacity: 0.85 }}>
+        <Typography component="label" htmlFor={id} id={`${id}-label`} sx={{ fontSize: 13, lineHeight: '18px', fontWeight: 500, color: 'text.primary', opacity: 0.85 }}>
           {label}
         </Typography>
       )}
@@ -65,6 +79,7 @@ export function Field({ label, help, error, sx, id: idProp, select, children, ..
         id={id}
         fullWidth
         select={select}
+        SelectProps={select ? { labelId: label ? `${id}-label` : undefined, ...(props.SelectProps || {}) } : undefined}
         error={Boolean(error)}
         helperText={error || help || undefined}
         FormHelperTextProps={{ sx: { color: error ? tokens.status.overdue.fg : 'text.secondary' } }}
@@ -204,7 +219,7 @@ export function DashedAdd({ children, height = 56, ...props }) {
 
 // Bottom sheet on mobile, centred dialog on desktop (Figma M04/M06 vs D12).
 export function Sheet({ open, onClose, title, children, actions, maxWidth = 520, labelledBy }) {
-  const desktop = useIsDesktop();
+  const desktop = useDialogMode();
   const titleId = useId();
   const head = title ? (
     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>

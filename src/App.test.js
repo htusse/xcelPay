@@ -96,3 +96,26 @@ test('a full browser storage shows a warning instead of failing silently', () =>
   expect(screen.getByRole('alert')).toHaveTextContent(/storage is full/);
   spy.mockRestore();
 });
+
+test('an incomplete draft offers "Finish invoice" instead of sending', () => {
+  const state = { ...emptyState, invoices: [{ id: 'd1', number: 'INV-26-0002', clientId: null, client: null, issueDate: '2026-12-10', termsDays: 15, dueDate: '2026-12-25', items: [], vatEnabled: false, vatRate: 15, notes: '', status: 'draft', currency: 'ZAR', reminders: [] }] };
+  renderAt('/invoices/d1', state);
+  expect(screen.getByText(/isn’t ready to send yet: choose a client and add at least one line item/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Finish invoice' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send invoice' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'No client yet' })).not.toBeInTheDocument();
+});
+
+test('table rows open with the keyboard', async () => {
+  renderAt('/invoices', sentState());
+  const row = screen.getByRole('row', { name: /INV-26-0001, Karoo Coffee Roasters/ });
+  row.focus();
+  fireEvent.keyDown(row, { key: 'Enter' });
+  expect(await screen.findByRole('heading', { name: 'INV-26-0001' })).toBeInTheDocument();
+});
+
+test('settings dropdowns are named for screen readers', () => {
+  renderAt('/settings');
+  expect(screen.getByRole('combobox', { name: /Currency/ })).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: /Payment terms/ })).toBeInTheDocument();
+});

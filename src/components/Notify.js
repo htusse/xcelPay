@@ -16,7 +16,9 @@ export function NotifyProvider({ children }) {
         onClose={() => setMsg(null)}
         message={msg?.message}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        sx={{ bottom: { xs: 100, md: 24 } }}
+        // Above the tab bar and the invoice action bar on phones, and click-through so it can
+        // never cover a button (MUI also pauses the timer while the pointer is over it).
+        sx={{ bottom: { xs: 'calc(168px + env(safe-area-inset-bottom))', lg: 24 }, pointerEvents: 'none', '& .MuiSnackbarContent-root': { pointerEvents: 'none' } }}
       />
     </NotifyContext.Provider>
   );

@@ -4,10 +4,10 @@ import SendOutlined from '@mui/icons-material/SendOutlined';
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import { tokens } from '../theme';
-import { Sheet, Field, Banner, useIsDesktop } from './ui';
+import { Sheet, Field, Banner, useDialogMode } from './ui';
 import { useStore } from '../lib/store';
 import { formatMoney, formatDate, isoDate } from '../lib/format';
-import { totals, daysOverdue, displayStatus, isEmail, dueDateFor } from '../lib/invoice';
+import { totals, daysOverdue, displayStatus, isEmail, dueDateFor, sendProblems, joinList } from '../lib/invoice';
 import { useNotify } from './Notify';
 
 export function draftEmail(mode, invoice, settings) {
@@ -37,7 +37,7 @@ const TITLES = { send: 'Send invoice', remind: 'Send reminder', receipt: 'Send r
 // The app has no mail server, so "Send" opens the person's email app with everything filled in.
 // The PDF can't be attached through a mailto link, so it's downloaded alongside.
 export default function SendDialog({ open, mode = 'send', invoice, onClose, onDownload, downloading }) {
-  const desktop = useIsDesktop();
+  const desktop = useDialogMode();
   const { state, dispatch } = useStore();
   const notify = useNotify();
   const { settings } = state;
@@ -52,7 +52,9 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
   }, [open, mode, invoice, settings]);
   if (!invoice) return null;
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const problems = mode === 'send' && invoice.status === 'draft' ? sendProblems(invoice, state.invoices) : null;
   const send = () => {
+    if (problems) return;
     if (!isEmail(form.to)) {
       setError('Enter a full email address, like name@company.co.za');
       return;
@@ -74,11 +76,12 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
       title={TITLES[mode]}
       actions={[
         desktop && <Button key="c" variant="outlined" onClick={onClose}>Cancel</Button>,
-        <Button key="s" variant="contained" startIcon={<SendOutlined />} onClick={send} fullWidth={!desktop}>
+        <Button key="s" variant="contained" startIcon={<SendOutlined />} onClick={send} fullWidth={!desktop} disabled={Boolean(problems)}>
           {TITLES[mode]}
         </Button>,
       ].filter(Boolean)}
     >
+      {problems && <Banner tone="overdue">This draft isn’t ready to send yet: {joinList(problems.items)}.</Banner>}
       {mode === 'send' && invoice.status === 'draft' && invoice.issueDate < isoDate() && (
         <Banner
           tone="warning"

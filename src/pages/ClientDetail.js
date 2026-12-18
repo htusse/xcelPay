@@ -11,7 +11,7 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { formatMoney, plural } from '../lib/format';
-import { Card, Avatar, HeroStat, Stat, SectionHeader, KV, EmptyState, useIsDesktop } from '../components/ui';
+import { Card, Avatar, HeroStat, Stat, SectionHeader, KV, EmptyState, useIsDesktop, useIsWide } from '../components/ui';
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import ClientDialog from '../components/ClientDialog';
 import { clientStats } from './Clients';
@@ -21,6 +21,7 @@ export default function ClientDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const desktop = useIsDesktop();
+  const wide = useIsWide();
   const notify = useNotify();
   const { state, dispatch } = useStore();
   const [editing, setEditing] = useState(false);
@@ -90,12 +91,12 @@ export default function ClientDetail() {
           <Stat label="Overdue" amount={formatMoney(st.overdueAmount, cur)} sub={st.overdue.length ? plural(st.overdue.length, 'invoice') : 'Nothing overdue'} icon={ErrorOutlineRounded} tone={st.overdue.length ? 'overdue' : 'draft'} />
           <Stat label="Paid to date" amount={formatMoney(st.paidAmount, cur)} sub={st.paid.length ? plural(st.paid.length, 'invoice') : 'No payments yet'} icon={CheckRounded} tone={st.paid.length ? 'paid' : 'draft'} />
         </Stack>
-        <Stack direction="row" spacing={3} alignItems="flex-start">
+        <Stack direction={wide ? 'row' : 'column'} spacing={3} alignItems={wide ? 'flex-start' : 'stretch'}>
           <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
             <SectionHeader title="Invoices" />
             {invoicesBlock}
           </Stack>
-          <Stack spacing={1.5} sx={{ width: 360, flexShrink: 0 }}>
+          <Stack spacing={1.5} sx={{ width: wide ? 360 : 'auto', flexShrink: 0 }}>
             <SectionHeader title="Details" />
             {details}
           </Stack>

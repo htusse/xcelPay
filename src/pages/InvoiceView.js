@@ -17,7 +17,7 @@ import { addDays } from 'date-fns';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { formatMoney, formatDate, formatDateTime, toDate, plural } from '../lib/format';
-import { totals, displayStatus, daysOverdue, daysUntilDue } from '../lib/invoice';
+import { totals, displayStatus, daysOverdue, daysUntilDue, sendProblems, joinList } from '../lib/invoice';
 import { Card, StatusChip, Banner, useIsDesktop } from '../components/ui';
 import { PdfPreview, usePdfExport } from '../components/InvoicePDF';
 import SendDialog from '../components/SendDialog';
@@ -65,12 +65,13 @@ export default function InvoiceView() {
   const [menu, setMenu] = useState(null);
   const pdf = usePdfExport(inv || { items: [], client: {} }, state.settings);
 
+  const problems = inv && inv.status === 'draft' ? sendProblems(inv, state.invoices) : null;
   useEffect(() => {
     if (inv && params.get('send') === '1') {
-      setSend('send');
+      if (!problems) setSend('send');
       setParams({}, { replace: true });
     }
-  }, [inv, params, setParams]);
+  }, [inv, params, setParams, problems]);
 
   if (!inv) {
     return (
@@ -94,8 +95,11 @@ export default function InvoiceView() {
     paid: `Paid in full on ${formatDate(inv.paidAt)}`,
   }[s];
 
+  const finish = () => navigate(`/invoices/${inv.id}/edit?step=${problems ? problems.step : 1}`);
   const primary = {
-    draft: { label: 'Send invoice', icon: <SendOutlined />, act: () => setSend('send') },
+    draft: problems
+      ? { label: 'Finish invoice', icon: <EditOutlined />, act: finish }
+      : { label: 'Send invoice', icon: <SendOutlined />, act: () => setSend('send') },
     sent: { label: desktop ? 'Mark as paid' : 'Mark paid', icon: <CheckRounded />, act: markPaid },
     overdue: { label: desktop ? 'Mark as paid' : 'Mark paid', icon: <CheckRounded />, act: markPaid },
     paid: null,
@@ -112,7 +116,7 @@ export default function InvoiceView() {
       {!desktop && <MenuItem onClick={() => { setMenu(null); navigate(`/invoices/${inv.id}/edit`); }}><ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>Edit</MenuItem>}
       {s !== 'draft' && <MenuItem onClick={() => { setMenu(null); setSend('send'); }}><ListItemIcon><SendOutlined fontSize="small" /></ListItemIcon>Resend invoice</MenuItem>}
       {s === 'paid' && <MenuItem onClick={() => { setMenu(null); markUnpaid(); }}><ListItemIcon><UndoRounded fontSize="small" /></ListItemIcon>Mark as unpaid</MenuItem>}
-      {s === 'draft' && <MenuItem onClick={() => { setMenu(null); dispatch({ type: 'markSent', id: inv.id }); notify(`${inv.number} marked as sent`); }}><ListItemIcon><CheckRounded fontSize="small" /></ListItemIcon>Mark as sent without emailing</MenuItem>}
+      {s === 'draft' && !problems && <MenuItem onClick={() => { setMenu(null); dispatch({ type: 'markSent', id: inv.id }); notify(`${inv.number} marked as sent`); }}><ListItemIcon><CheckRounded fontSize="small" /></ListItemIcon>Mark as sent without emailing</MenuItem>}
       <MenuItem onClick={() => { setMenu(null); setConfirm(true); }} sx={{ color: tokens.status.overdue.fg }}>
         <ListItemIcon><DeleteOutlineRounded fontSize="small" sx={{ color: tokens.status.overdue.fg }} /></ListItemIcon>Delete
       </MenuItem>
@@ -122,9 +126,15 @@ export default function InvoiceView() {
   const summary = (
     <Card pad={desktop ? 2.5 : 2} gap={0.75}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
-        <Link component={RouterLink} to={`/clients/${inv.clientId}`} underline="hover" sx={{ fontSize: 15, fontWeight: 600, color: 'text.primary' }}>
-          {inv.client?.name || 'No client yet'}
-        </Link>
+        {inv.clientId && state.clients.some((c) => c.id === inv.clientId) ? (
+          <Link component={RouterLink} to={`/clients/${inv.clientId}`} underline="hover" sx={{ fontSize: 15, fontWeight: 600, color: 'text.primary' }}>
+            {inv.client?.name}
+          </Link>
+        ) : (
+          <Typography sx={{ fontSize: 15, fontWeight: 600, color: inv.client?.name ? 'text.primary' : 'text.secondary' }}>
+            {inv.client?.name || 'No client yet'}
+          </Typography>
+        )}
         {!desktop && <StatusChip status={s} />}
       </Stack>
       <Typography variant="amount">{money}</Typography>
@@ -145,7 +155,11 @@ export default function InvoiceView() {
     </Card>
   );
 
-  const banner = s === 'overdue' && (
+  const banner = problems ? (
+    <Banner tone="warning" action={<Button size="small" variant="outlined" onClick={finish} sx={{ flexShrink: 0 }}>Finish</Button>}>
+      This draft isn’t ready to send yet: {joinList(problems.items)}.
+    </Banner>
+  ) : s === 'overdue' && (
     <Banner tone="overdue">
       {desktop
         ? `This invoice is ${plural(daysOverdue(inv), 'day')} overdue. Send a reminder, or mark it as paid if the money has arrived.`
@@ -222,7 +236,7 @@ export default function InvoiceView() {
         <IconButton aria-label="Download PDF" onClick={pdf.download} disabled={pdf.busy} sx={{ width: 48, height: 48, border: `1px solid ${tokens.line}` }}>
           <FileDownloadOutlined />
         </IconButton>
-        {s === 'draft' && <Button variant="outlined" startIcon={<EditOutlined />} onClick={() => navigate(`/invoices/${inv.id}/edit`)} sx={{ flex: 1, px: 1.5 }}>Edit</Button>}
+        {s === 'draft' && !problems && <Button variant="outlined" startIcon={<EditOutlined />} onClick={() => navigate(`/invoices/${inv.id}/edit`)} sx={{ flex: 1, px: 1.5 }}>Edit</Button>}
         {secondary && <Button variant="outlined" startIcon={<SendOutlined />} onClick={secondary.act} sx={{ flex: 1, px: 1.5 }}>{secondary.label}</Button>}
         {primary && <Button variant="contained" startIcon={primary.icon} onClick={primary.act} sx={{ flex: 1, px: 1.5 }}>{primary.label}</Button>}
       </Stack>

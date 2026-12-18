@@ -12,9 +12,9 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import { format } from 'date-fns';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
-import { formatMoney, plural } from '../lib/format';
+import { formatMoney, plural, initials } from '../lib/format';
 import { summarise, displayStatus, daysOverdue, daysUntilDue } from '../lib/invoice';
-import { Card, Stat, HeroStat, SectionHeader, EmptyState, useIsDesktop, Avatar, PageTitle } from '../components/ui';
+import { Card, Stat, HeroStat, SectionHeader, EmptyState, useIsDesktop, useIsWide, Avatar, PageTitle } from '../components/ui';
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import SendDialog from '../components/SendDialog';
 import { usePdfExport } from '../components/InvoicePDF';
@@ -96,6 +96,7 @@ export default function Dashboard() {
   const { state } = useStore();
   const { invoices, clients, settings } = state;
   const desktop = useIsDesktop();
+  const wide = useIsWide();
   const navigate = useNavigate();
   const [remind, setRemind] = useState(null);
   const [q, setQ] = useState('');
@@ -134,7 +135,7 @@ export default function Dashboard() {
         <Typography variant="overline" color="text.secondary">{companyName}</Typography>
         <Typography variant="h1">Dashboard</Typography>
       </Box>
-      <ButtonBase onClick={() => navigate('/settings')} aria-label="Company settings" sx={{ borderRadius: 3 }}>
+      <ButtonBase onClick={() => navigate('/settings')} aria-label={`${initials(companyName)}, company settings`} sx={{ borderRadius: 3 }}>
         <Avatar name={companyName} dark />
       </ButtonBase>
     </Stack>
@@ -180,7 +181,7 @@ export default function Dashboard() {
 
       {empty ? (
         desktop ? (
-          <Stack direction="row" spacing={3} alignItems="flex-start">
+          <Stack direction={wide ? 'row' : 'column'} spacing={3} alignItems={wide ? 'flex-start' : 'stretch'}>
             <Card sx={{ flex: 1 }}>
               <EmptyState
                 icon={DescriptionOutlined}
@@ -189,7 +190,7 @@ export default function Dashboard() {
                 action={<Button variant="contained" startIcon={<AddRounded />} onClick={() => navigate('/invoices/new')}>Create your first invoice</Button>}
               />
             </Card>
-            <Stack spacing={1.5} sx={{ width: 360 }}>
+            <Stack spacing={1.5} sx={{ width: wide ? 360 : 'auto' }}>
               <SectionHeader title="Get set up" />
               <Checklist settings={settings} clients={clients} invoices={invoices} />
             </Stack>
@@ -204,12 +205,12 @@ export default function Dashboard() {
           </>
         )
       ) : desktop ? (
-        <Stack direction="row" spacing={3} alignItems="flex-start">
+        <Stack direction={wide ? 'row' : 'column'} spacing={3} alignItems={wide ? 'flex-start' : 'stretch'}>
           <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
             <SectionHeader title="Recent invoices" action={<Link component={RouterLink} to="/invoices" underline="hover" sx={{ fontSize: 14, fontWeight: 600 }}>See all</Link>} />
             <InvoiceTable invoices={recent.slice(0, 5)} compact />
           </Stack>
-          <Stack spacing={1.5} sx={{ width: 360, flexShrink: 0 }}>
+          <Stack spacing={1.5} sx={{ width: wide ? 360 : 'auto', flexShrink: 0 }}>
             <SectionHeader title="Needs attention" />
             <Attention items={attention} onRemind={setRemind} />
           </Stack>
