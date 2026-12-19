@@ -172,3 +172,23 @@ test('long amounts get a smaller size', () => {
   expect(fitSize('R 123 520 939,99', steps)).toBe(32);
   expect(fitSize('R 12 345 678 901,99', steps)).toBe(22);
 });
+
+test('money uses South African separators whatever the browser formats', () => {
+  const plain = (s) => s.replace(/\u00a0/g, ' ');
+  const realFormat = Intl.NumberFormat;
+  // Simulate a browser whose en-ZA data gives US-style separators.
+  Intl.NumberFormat = function (loc, opts) { return realFormat.call(this, 'en-US', opts); };
+  Intl.NumberFormat.prototype = realFormat.prototype;
+  try {
+    jest.isolateModules(() => {
+      const f = require('./format');
+      expect(plain(f.formatMoney(18400, 'ZAR'))).toBe('R 18 400,00');
+      expect(plain(f.formatMoney(222243622.09, 'ZAR'))).toBe('R 222 243 622,09');
+      expect(plain(f.formatQty(1234.5))).toBe('1 234,5');
+    });
+  } finally {
+    Intl.NumberFormat = realFormat;
+  }
+  expect(plain(formatMoney(-12.5, 'ZAR'))).toBe('-R 12,50');
+  expect(plain(formatMoney(-0.001, 'ZAR'))).toBe('R 0,00');
+});

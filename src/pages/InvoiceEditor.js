@@ -310,6 +310,7 @@ function StepItems({ inv, setItems, errors, desktop, recent }) {
   const [focusId, setFocusId] = useState(null);
   const update = (it) => setItems(inv.items.map((x) => (x.id === it.id ? it : x)));
   const remove = (id) => setItems(inv.items.filter((x) => x.id !== id));
+  const unused = recent.filter((r) => !inv.items.some((x) => x.description.trim() === r.description));
   return (
     <Stack spacing={2}>
       <Typography variant="h2" component="h2">What are you billing for?</Typography>
@@ -323,6 +324,20 @@ function StepItems({ inv, setItems, errors, desktop, recent }) {
           <DashedAdd height={48} onClick={() => { const it = { id: newId('item'), description: '', quantity: 1, unitPrice: 0, unitPriceInput: '' }; setFocusId(it.id); setItems([...inv.items, it]); }}>
             <AddRounded sx={{ fontSize: 18 }} /> Add line item
           </DashedAdd>
+          {unused.length > 0 && (
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+              <Typography variant="overline" color="text.secondary" sx={{ mr: 0.5 }}>Add a recent item</Typography>
+              {unused.map((r) => (
+                <Pill key={r.description} onClick={() => {
+                  const blankRow = inv.items.find((x) => !x.description.trim() && !x.unitPrice);
+                  const it = { id: blankRow ? blankRow.id : newId('item'), description: r.description, quantity: 1, unitPrice: r.unitPrice, unitPriceInput: String(r.unitPrice) };
+                  setItems(blankRow ? inv.items.map((x) => (x.id === blankRow.id ? it : x)) : [...inv.items, it]);
+                }}>
+                  {r.description} · {formatMoney(r.unitPrice, inv.currency)}
+                </Pill>
+              ))}
+            </Stack>
+          )}
         </Stack>
       ) : (
         <Stack spacing={1.25}>
@@ -594,11 +609,14 @@ export default function InvoiceEditor() {
         <Button key="s" variant="contained" startIcon={<SendOutlined />} onClick={() => finish(true)}>Save and send</Button>,
       ];
 
+  const paid = editing && existing.status === 'paid';
   const sentBanner = sent && (
     <Banner tone="warning">
-      {desktop
-        ? `This invoice was sent${existing.sentAt ? ` on ${formatDate(existing.sentAt)}` : ''}. Save your changes, then resend it so your client has the latest version.`
-        : `Already sent${existing.sentAt ? ` on ${formatDate(existing.sentAt, 'd MMM')}` : ''}. Save your changes, then resend it so your client has the latest version.`}
+      {paid
+        ? `This invoice is marked as paid${existing.paidAt ? ` (${formatDate(existing.paidAt, desktop ? undefined : 'd MMM')})` : ''}. Your changes won’t affect that payment. If the amount changes, tell your client and resend it.`
+        : desktop
+          ? `This invoice was sent${existing.sentAt ? ` on ${formatDate(existing.sentAt)}` : ''}. Save your changes, then resend it so your client has the latest version.`
+          : `Already sent${existing.sentAt ? ` on ${formatDate(existing.sentAt, 'd MMM')}` : ''}. Save your changes, then resend it so your client has the latest version.`}
     </Banner>
   );
 

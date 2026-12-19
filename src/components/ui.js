@@ -287,8 +287,7 @@ export function Sheet({ open, onClose, title, children, actions, maxWidth = 520,
       anchor="bottom"
       open={open}
       onClose={onClose}
-      PaperProps={{ sx: { borderTopLeftRadius: 24, borderTopRightRadius: 24, px: 2.5, pt: 1.25, pb: 3.5, maxHeight: '92vh' } }}
-      ModalProps={{ 'aria-labelledby': labelledBy || titleId }}
+      PaperProps={{ role: 'dialog', 'aria-modal': true, 'aria-labelledby': labelledBy || titleId, sx: { borderTopLeftRadius: 24, borderTopRightRadius: 24, px: 2.5, pt: 1.25, pb: 3.5, maxHeight: '92vh' } }}
     >
       <Box sx={{ width: 40, height: 4, borderRadius: 999, bgcolor: tokens.ink300, mx: 'auto', mb: 2 }} />
       {head}

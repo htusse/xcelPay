@@ -244,6 +244,14 @@ export function StoreProvider({ children, initialState, storage }) {
     }
   }, [state, store]);
 
+  // While changes can't be saved, closing or reloading the tab would lose them: ask first.
+  useEffect(() => {
+    if (!saveError) return undefined;
+    const onLeave = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [saveError]);
+
   // Another tab saved: take its data so this tab doesn't overwrite it on the next change.
   useEffect(() => {
     const onStorage = (e) => {
