@@ -33,7 +33,7 @@ export const routes = [
 ];
 
 export default function App({ initialState, storage, router }) {
-  // On GitHub Pages the app lives under /xcelPay, so routes need that prefix (PUBLIC_URL is "" locally).
+  // If the app is ever served from a sub-folder, PUBLIC_URL holds that prefix; at a site root it is empty.
   const appRouter = useMemo(
     () => router || createBrowserRouter(routes, { basename: process.env.PUBLIC_URL || undefined }),
     [router]
