@@ -11,7 +11,7 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { formatMoney, plural } from '../lib/format';
-import { Card, Avatar, HeroStat, Stat, SectionHeader, KV, EmptyState, useIsDesktop, useIsWide } from '../components/ui';
+import { Card, Avatar, HeroStat, Stat, SectionHeader, KV, EmptyState, Sheet, useIsDesktop, useIsWide } from '../components/ui';
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import ClientDialog from '../components/ClientDialog';
 import { clientStats } from './Clients';
@@ -26,6 +26,7 @@ export default function ClientDetail() {
   const notify = useNotify();
   const { state, dispatch } = useStore();
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const client = state.clients.find((c) => c.id === id);
   if (!client) {
     return (
@@ -45,6 +46,20 @@ export default function ClientDetail() {
     navigate('/clients');
   };
 
+  const confirmDelete = (
+    <Sheet
+      open={confirming}
+      onClose={() => setConfirming(false)}
+      title={`Delete ${client.name}?`}
+      actions={[
+        <Button key="c" variant="outlined" fullWidth onClick={() => setConfirming(false)}>Cancel</Button>,
+        <Button key="d" variant="contained" fullWidth onClick={remove} sx={{ bgcolor: tokens.status.overdue.fg, '&:hover': { bgcolor: tokens.status.overdue.fg } }}>Delete client</Button>,
+      ]}
+    >
+      <Typography sx={{ color: tokens.ink700 }}>Their contact details will be removed. This can’t be undone.</Typography>
+    </Sheet>
+  );
+
   const details = (
     <Card gap={1.75}>
       {desktop && <KV k="Email" v={client.email} wrap />}
@@ -52,7 +67,7 @@ export default function ClientDetail() {
       <KV k="Address" v={client.address || 'Not provided'} muted={!client.address} wrap />
       <KV k="VAT number" v={client.vatNumber || 'Not provided'} muted={!client.vatNumber} />
       {!st.mine.length && (
-        <Button variant="text" startIcon={<DeleteOutlineRounded />} onClick={remove} sx={{ alignSelf: 'flex-start', color: tokens.status.overdue.fg, px: 0 }}>
+        <Button variant="text" startIcon={<DeleteOutlineRounded />} onClick={() => setConfirming(true)} sx={{ alignSelf: 'flex-start', color: tokens.status.overdue.fg, px: 0 }}>
           Delete client
         </Button>
       )}
@@ -104,6 +119,7 @@ export default function ClientDetail() {
           </Stack>
         </Stack>
         <ClientDialog open={editing} client={client} onClose={() => setEditing(false)} />
+        {confirmDelete}
       </Stack>
     );
   }
@@ -130,6 +146,7 @@ export default function ClientDetail() {
         <Button variant="contained" startIcon={<AddRounded />} onClick={newInvoice} fullWidth>New invoice for this client</Button>
       </Stack>
       <ClientDialog open={editing} client={client} onClose={() => setEditing(false)} />
+        {confirmDelete}
     </Box>
   );
 }

@@ -126,3 +126,29 @@ test('the dashboard lists amounts owed in other currencies', () => {
   renderAt('/', s);
   expect(screen.getByText(/Also outstanding in other currencies/)).toHaveTextContent(/US\$\s?500,00 \(1 invoice\)/);
 });
+
+test('deleting a client asks first', () => {
+  const s = sentState();
+  s.clients.push({ id: 'c9', name: 'Spare Client', email: 'x@spare.example', phone: '', address: '', vatNumber: '' });
+  renderAt('/clients/c9', s);
+  fireEvent.click(screen.getByRole('button', { name: 'Delete client' }));
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByText('Delete Spare Client?')).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByText('Spare Client', { selector: 'h1' })).toBeInTheDocument();
+});
+
+test('editing a paid invoice says it is already paid', () => {
+  const s = sentState();
+  s.invoices[0] = { ...s.invoices[0], status: 'paid', paidAt: '2026-12-10T08:00:00Z' };
+  renderAt('/invoices/i1/edit', s);
+  expect(screen.getByText(/This invoice is marked as paid/)).toBeInTheDocument();
+});
+
+test('recent items can be added on desktop', () => {
+  const s = sentState();
+  renderAt('/invoices/new?client=c1&step=1', s);
+  fireEvent.click(screen.getByRole('button', { name: /^Design · R/ }));
+  expect(screen.getByDisplayValue('Design')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('1000')).toBeInTheDocument();
+});

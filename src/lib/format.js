@@ -11,20 +11,21 @@ export const CURRENCIES = [
   { code: 'NGN', name: 'Nigerian Naira', symbol: '₦' },
 ];
 
-const formatters = new Map();
+// Browsers disagree on South African formatting (some give "R 18,400.00" or "ZAR 18,400.00"),
+// so symbol, spacing and the decimal comma are all set here rather than by the browser.
+// US$ rather than $ so it can't be confused with N$.
+const symbolFor = (currency) => (currency === 'USD' ? 'US$' : (CURRENCIES.find((c) => c.code === currency) || {}).symbol || currency);
+
+// Groups of three with non-breaking spaces, so an amount never splits across two lines.
+const group = (digits) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
 
 // South African number style for every currency: "R 18 400,00".
 export function formatMoney(amount, currency = 'ZAR') {
-  const key = currency;
-  if (!formatters.has(key)) {
-    formatters.set(
-      key,
-      new Intl.NumberFormat('en-ZA', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    );
-  }
-  const value = Number.isFinite(Number(amount)) ? Number(amount) : 0;
-  // Non-breaking spaces throughout, so an amount never splits across two lines.
-  return formatters.get(key).format(value).replace(/[\s\u202F]/g, '\u00A0');
+  const n = Number(amount);
+  const value = Number.isFinite(n) ? n : 0;
+  const [whole, cents] = Math.abs(value).toFixed(2).split('.');
+  const negative = value < 0 && Number(whole) + Number(cents) > 0;
+  return `${negative ? '-' : ''}${symbolFor(currency)}\u00A0${group(whole)},${cents}`;
 }
 
 export function currencyLabel(code) {
@@ -102,7 +103,9 @@ export function parseAmount(input) {
 export function formatQty(q) {
   const n = Number(q);
   if (!Number.isFinite(n)) return '';
-  return new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 2 }).format(n).replace(/[\s\u202F]/g, '\u00A0');
+  const [whole, frac] = Math.abs(Math.round(n * 100) / 100).toFixed(2).split('.');
+  const decimals = frac.replace(/0+$/, '');
+  return `${n < 0 && (Number(whole) || Number(frac)) ? '-' : ''}${group(whole)}${decimals ? `,${decimals}` : ''}`;
 }
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
