@@ -9,7 +9,7 @@ import { formatMoney } from '../lib/format';
 import { totals, displayStatus, STATUS_LABEL } from '../lib/invoice';
 import { useNotify } from './Notify';
 
-const dangerSx = { bgcolor: tokens.status.overdue.bg, color: tokens.status.overdue.fg, '&:hover': { bgcolor: '#F9D5D0' } };
+export const dangerSx = { bgcolor: tokens.status.overdue.bg, color: tokens.status.overdue.fg, '&:hover': { bgcolor: '#F9D5D0' } };
 
 export default function ConfirmDelete({ open, invoice, onClose, afterDelete }) {
   const desktop = useDialogMode();

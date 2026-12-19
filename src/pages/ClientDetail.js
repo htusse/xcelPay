@@ -14,6 +14,7 @@ import { formatMoney, plural } from '../lib/format';
 import { Card, Avatar, HeroStat, Stat, SectionHeader, KV, EmptyState, Sheet, useIsDesktop, useIsWide } from '../components/ui';
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import ClientDialog from '../components/ClientDialog';
+import { dangerSx } from '../components/ConfirmDelete';
 import { clientStats } from './Clients';
 import { OtherCurrencies } from './Dashboard';
 import { useNotify } from '../components/Notify';
@@ -53,7 +54,7 @@ export default function ClientDetail() {
       title={`Delete ${client.name}?`}
       actions={[
         <Button key="c" variant="outlined" fullWidth onClick={() => setConfirming(false)}>Cancel</Button>,
-        <Button key="d" variant="contained" fullWidth onClick={remove} sx={{ bgcolor: tokens.status.overdue.fg, '&:hover': { bgcolor: tokens.status.overdue.fg } }}>Delete client</Button>,
+        <Button key="d" fullWidth onClick={remove} sx={dangerSx}>Delete client</Button>,
       ]}
     >
       <Typography sx={{ color: tokens.ink700 }}>Their contact details will be removed. This can’t be undone.</Typography>
