@@ -48,7 +48,7 @@ export default function Clients() {
     .filter((c) => !q.trim() || [c.name, c.email].some((v) => (v || '').toLowerCase().includes(q.trim().toLowerCase())))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const addBtn = <Button variant="contained" startIcon={<AddRounded />} onClick={() => setAdding(true)} size={desktop ? 'medium' : 'small'}>{desktop ? 'Add client' : 'Add'}</Button>;
+  const addBtn = <Button variant="contained" startIcon={<AddRounded />} onClick={() => setAdding(true)} size={desktop ? 'medium' : 'small'} aria-label="Add client">{desktop ? 'Add client' : 'Add'}</Button>;
   const dialog = <ClientDialog open={adding} onClose={() => setAdding(false)} onSaved={(c) => navigate(`/clients/${c.id}`)} />;
 
   if (!clients.length) {

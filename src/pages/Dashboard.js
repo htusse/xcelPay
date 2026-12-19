@@ -89,7 +89,7 @@ function Attention({ items, onRemind }) {
         const cfg = {
           overdue: { icon: ErrorOutlineRounded, tone: 'overdue', sub: `${inv.number} · ${plural(daysOverdue(inv), 'day')} overdue`, cta: 'Remind', act: () => onRemind(inv) },
           draft: { icon: EditOutlined, tone: 'draft', sub: `${inv.number || 'Draft'} · draft, not sent`, cta: 'Finish', act: () => navigate(`/invoices/${inv.id}/edit`) },
-          soon: { icon: ScheduleRounded, tone: 'sent', sub: `${inv.number} · due ${daysUntilDue(inv) === 0 ? 'today' : `in ${plural(daysUntilDue(inv), 'day')}`}`, cta: 'View', act: () => navigate(`/invoices/${inv.id}`) },
+          soon: { icon: ScheduleRounded, tone: 'sent', sub: `${inv.number} · due ${daysUntilDue(inv) === 0 ? 'today' : daysUntilDue(inv) === 1 ? 'tomorrow' : `in ${plural(daysUntilDue(inv), 'day')}`}`, cta: 'View', act: () => navigate(`/invoices/${inv.id}`) },
         }[kind];
         const s = tokens.status[cfg.tone];
         return (

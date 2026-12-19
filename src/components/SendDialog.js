@@ -99,7 +99,7 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
         <Banner tone="overdue">{invoice.number} is {daysOverdue(invoice)} {daysOverdue(invoice) === 1 ? 'day' : 'days'} overdue.</Banner>
       )}
       <Field label="To" type="email" value={form.to} onChange={(e) => { set('to')(e); setError(''); }} error={error} />
-      {desktop && <Field label="Subject" value={form.subject} onChange={set('subject')} />}
+      <Field label="Subject" value={form.subject} onChange={set('subject')} />
       <Field label="Message" value={form.body} onChange={set('body')} multiline minRows={4} maxRows={8} />
       {mode !== 'receipt' && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.75, py: 1.25, borderRadius: 3, bgcolor: tokens.canvas }}>

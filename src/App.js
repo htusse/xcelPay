@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import theme from './theme';
@@ -13,6 +13,7 @@ import InvoiceView from './pages/InvoiceView';
 import Clients from './pages/Clients';
 import ClientDetail from './pages/ClientDetail';
 import Settings from './pages/Settings';
+import NotFound from './pages/NotFound';
 
 // A data router is needed for the unsaved-changes guard (useBlocker).
 export const routes = [
@@ -27,7 +28,7 @@ export const routes = [
       { path: 'clients', element: <Clients /> },
       { path: 'clients/:id', element: <ClientDetail /> },
       { path: 'settings', element: <Settings /> },
-      { path: '*', element: <Navigate to="/" replace /> },
+      { path: '*', element: <NotFound /> },
     ],
   },
 ];

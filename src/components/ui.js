@@ -181,7 +181,7 @@ export function Banner({ tone = 'warning', icon: Icon = ErrorOutlineRounded, chi
   );
 }
 
-export function EmptyState({ icon: Icon, title, body, action, tone }) {
+export function EmptyState({ icon: Icon, title, body, action, tone, headingComponent = 'h2' }) {
   const s = tone ? tokens.status[tone] : { bg: tokens.brand100, fg: tokens.brand700 };
   return (
     <Stack alignItems="center" spacing={2} sx={{ py: 5, px: 3, textAlign: 'center' }}>
@@ -189,7 +189,7 @@ export function EmptyState({ icon: Icon, title, body, action, tone }) {
         <Icon sx={{ fontSize: 32 }} aria-hidden />
       </Box>
       <Stack spacing={0.75} alignItems="center">
-        <Typography variant="h2">{title}</Typography>
+        <Typography variant="h2" component={headingComponent}>{title}</Typography>
         <Typography sx={{ fontSize: 15, lineHeight: '22px', color: tokens.ink700, maxWidth: 420 }}>{body}</Typography>
       </Stack>
       {action}
