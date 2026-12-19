@@ -2,6 +2,8 @@
 
 A modern, professional invoice management system built with React and Material-UI. Create, manage, and export professional invoices with ease.
 
+**Live app:** https://xcelpay-nbb3.onrender.com
+
 
 ## Features
 
@@ -111,3 +113,12 @@ If you encounter any issues or have questions, please [open an issue](https://gi
 Herve Tusse - [@website](https://xcellencetech.co.za)
 
 Project Link: [https://github.com/htusse/xcel-pay](https://github.com/htusse/xcel-pay)
+
+## Deployment
+
+The live app is a static site on Render, rebuilt automatically on every push to `main`.
+
+- Build command: `npm ci && npm run build`
+- Publish directory: `build`
+- Environment variable: `PUBLIC_URL=/`
+- Rewrite rule: `/*` to `/index.html` (so links to pages like `/invoices` load the app)

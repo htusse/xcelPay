@@ -2,7 +2,6 @@
   "name": "xcel-pay",
   "version": "0.1.0",
   "private": true,
-  "homepage": "https://htusse.github.io/xcelPay",
   "author": "Herve Tusse",
   "dependencies": {
     "@emotion/react": "^11.14.0",
