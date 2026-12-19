@@ -7,14 +7,20 @@ A modern, professional invoice management system built with React and Material-U
 
 ## Features
 
-- Dashboard with outstanding, overdue and paid-this-month totals, recent invoices and a "Needs attention" list
-- Invoice list with search and Draft / Sent / Paid / Overdue filters (cards on mobile, a table on desktop) and CSV export
+- Dashboard with outstanding, overdue and received-this-month totals, recent invoices and a "Needs attention" list
+- Invoice list with search, Draft / Sent / Paid / Overdue filters, sortable columns on desktop (cards on mobile) and CSV export
 - Create and edit invoices in four steps: client, items, terms, review
-- Saved clients with their own page, invoices and totals
+- Discounts (percentage or amount, before VAT), custom due dates and payment terms
+- Part-payments: record each payment received; the balance shows on screen, in reminders and on the PDF
+- Duplicate any invoice or quote, and repeating invoices (weekly, monthly, every 3 months or yearly) that create drafts for you to check and send
+- Quotes with their own numbering and valid-until date: mark them accepted or declined, and turn an accepted quote into an invoice in one click
+- Reports by period: invoiced, received, VAT, discounts, outstanding and overdue, by month and by client, with CSV export
+- Your own payment link (PayFast, Yoco, SnapScan or your bank) on invoices and in emails
+- Saved clients with their own page, invoices, quotes and totals
 - Rand (ZAR) by default, with a currency setting; VAT is optional and off unless your company is VAT registered
-- A4 PDF invoices, plus send, reminder and receipt emails prepared in your own email app
-- Works on phones (bottom tabs) and desktop (sidebar)
-- Data is saved in the browser (local storage); invoices from the previous version are imported automatically
+- A4 PDF invoices and quotes, plus send, reminder and receipt emails prepared in your own email app
+- Works on phones (bottom tabs) and desktop (sidebar); can be installed as an app and opens without an internet connection
+- Data is saved in the browser (local storage), with backup and restore in Settings; invoices from the previous version are imported automatically
 
 ## Getting Started
 

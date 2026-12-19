@@ -14,7 +14,7 @@ import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { formatMoney, plural, initials } from '../lib/format';
 import { summarise, displayStatus, daysOverdue, daysUntilDue, otherCurrencyOutstanding } from '../lib/invoice';
-import { Card, Stat, HeroStat, SectionHeader, EmptyState, useIsDesktop, useIsWide, Avatar, PageTitle } from '../components/ui';
+import { Card, Stat, HeroStat, SectionHeader, EmptyState, useIsDesktop, useIsWide, Avatar, PageTitle, Banner } from '../components/ui';
 import { InvoiceCards, InvoiceTable } from '../components/InvoiceList';
 import SendDialog from '../components/SendDialog';
 import { usePdfExport } from '../components/InvoicePDF';
@@ -89,6 +89,7 @@ function Attention({ items, onRemind }) {
         const cfg = {
           overdue: { icon: ErrorOutlineRounded, tone: 'overdue', sub: `${inv.number} · ${plural(daysOverdue(inv), 'day')} overdue`, cta: 'Remind', act: () => onRemind(inv) },
           draft: { icon: EditOutlined, tone: 'draft', sub: `${inv.number || 'Draft'} · draft, not sent`, cta: 'Finish', act: () => navigate(`/invoices/${inv.id}/edit`) },
+          quote: { icon: ScheduleRounded, tone: 'warning', sub: `${inv.number} · quote ${daysUntilDue(inv) === 0 ? 'expires today' : `expires in ${plural(daysUntilDue(inv), 'day')}`}`, cta: 'View', act: () => navigate(`/quotes/${inv.id}`) },
           soon: { icon: ScheduleRounded, tone: 'sent', sub: `${inv.number} · due ${daysUntilDue(inv) === 0 ? 'today' : daysUntilDue(inv) === 1 ? 'tomorrow' : `in ${plural(daysUntilDue(inv), 'day')}`}`, cta: 'View', act: () => navigate(`/invoices/${inv.id}`) },
         }[kind];
         const s = tokens.status[cfg.tone];
@@ -110,7 +111,7 @@ function Attention({ items, onRemind }) {
 }
 
 export default function Dashboard() {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const { invoices, clients, settings } = state;
   const desktop = useIsDesktop();
   const wide = useIsWide();
@@ -125,7 +126,22 @@ export default function Dashboard() {
     ...overdue.map((inv) => ({ inv, kind: 'overdue' })),
     ...recent.filter((i) => i.status === 'draft').map((inv) => ({ inv, kind: 'draft' })),
     ...recent.filter((i) => displayStatus(i) === 'sent' && daysUntilDue(i) !== null && daysUntilDue(i) <= 3).map((inv) => ({ inv, kind: 'soon' })),
+    ...(state.quotes || []).filter((q) => displayStatus(q) === 'sent' && daysUntilDue(q) !== null && daysUntilDue(q) <= 3).map((inv) => ({ inv, kind: 'quote' })),
   ].slice(0, 5);
+  const notice = state.meta?.recurringNotice;
+  const recurringBanner = notice && notice.count > 0 && (
+    <Banner
+      tone="sent"
+      action={
+        <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+          <Button size="small" variant="outlined" onClick={() => { dispatch({ type: 'dismissNotice' }); navigate('/invoices?status=draft'); }}>Review</Button>
+          <Button size="small" variant="text" onClick={() => dispatch({ type: 'dismissNotice' })}>Dismiss</Button>
+        </Stack>
+      }
+    >
+      {notice.count === 1 ? 'A repeating invoice was created as a draft.' : `${notice.count} repeating invoices were created as drafts.`} Check them, then send.
+    </Banner>
+  );
   const pdf = usePdfExport(remind || { items: [], client: {} }, settings);
   const empty = invoices.length === 0;
   const companyName = settings.company.name || 'Your company';
@@ -169,6 +185,7 @@ export default function Dashboard() {
   return (
     <Stack spacing={desktop ? 3 : 2.5}>
       {title}
+      {recurringBanner}
       {desktop ? (
         <Stack direction="row" spacing={2}>
           <HeroStat amount={formatMoney(sum.outstanding.amount, cur)} sub={outstandingSub} />
@@ -178,6 +195,9 @@ export default function Dashboard() {
         <>
           <HeroStat large amount={formatMoney(sum.outstanding.amount, cur)} sub={outstandingSub} />
           <Stack direction="row" spacing={1.5}>{stats}</Stack>
+          {!empty && (
+            <Link component={RouterLink} to="/reports" underline="hover" sx={{ fontSize: 14, fontWeight: 600, alignSelf: 'flex-start' }}>See reports by month and client</Link>
+          )}
         </>
       )}
       <OtherCurrencies invoices={invoices} currency={cur} />

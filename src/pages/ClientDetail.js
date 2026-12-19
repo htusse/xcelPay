@@ -40,6 +40,7 @@ export default function ClientDetail() {
   const cur = state.settings.currency;
   const st = clientStats(client.id, state.invoices, cur);
   const list = [...st.mine].sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''));
+  const quotes = (state.quotes || []).filter((q) => q.clientId === client.id).sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''));
   const newInvoice = () => navigate(`/invoices/new?client=${client.id}`);
   const remove = () => {
     dispatch({ type: 'deleteClient', id: client.id });
@@ -67,7 +68,7 @@ export default function ClientDetail() {
       <KV k="Phone" v={client.phone || 'Not provided'} muted={!client.phone} />
       <KV k="Address" v={client.address || 'Not provided'} muted={!client.address} wrap />
       <KV k="VAT number" v={client.vatNumber || 'Not provided'} muted={!client.vatNumber} />
-      {!st.mine.length && (
+      {!st.mine.length && !quotes.length && (
         <Button variant="text" startIcon={<DeleteOutlineRounded />} onClick={() => setConfirming(true)} sx={{ alignSelf: 'flex-start', color: tokens.status.overdue.fg, px: 0 }}>
           Delete client
         </Button>
@@ -80,6 +81,12 @@ export default function ClientDetail() {
     <Card>
       <EmptyState icon={DescriptionOutlined} title="No invoices yet" body={`Create the first invoice for ${client.name}.`} action={<Button variant="contained" startIcon={<AddRounded />} onClick={newInvoice}>New invoice</Button>} />
     </Card>
+  );
+  const quotesBlock = quotes.length > 0 && (
+    <Stack spacing={1.5}>
+      <SectionHeader title="Quotes" />
+      {desktop ? <InvoiceTable kind="quote" invoices={quotes} hideClient /> : <InvoiceCards invoices={quotes} />}
+    </Stack>
   );
   const outSub = st.overdue.length
     ? `${st.unpaid.length} unpaid · ${formatMoney(st.overdueAmount, cur)} overdue`
@@ -100,6 +107,7 @@ export default function ClientDetail() {
           </Stack>
           <Stack direction="row" spacing={1.5}>
             <Button variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditing(true)}>Edit client</Button>
+            <Button variant="outlined" startIcon={<AddRounded />} onClick={() => navigate(`/quotes/new?client=${client.id}`)}>New quote</Button>
             <Button variant="contained" startIcon={<AddRounded />} onClick={newInvoice}>New invoice</Button>
           </Stack>
         </Stack>
@@ -113,6 +121,7 @@ export default function ClientDetail() {
           <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
             <SectionHeader title="Invoices" />
             {invoicesBlock}
+            {quotesBlock}
           </Stack>
           <Stack spacing={1.5} sx={{ width: wide ? 360 : 'auto', flexShrink: 0 }}>
             <SectionHeader title="Details" />
@@ -143,8 +152,12 @@ export default function ClientDetail() {
         <HeroStat large amount={formatMoney(st.outstanding, cur)} sub={outSub} />
         <OtherCurrencies invoices={st.mine} currency={cur} />
         <Stack spacing={1.5}><SectionHeader title="Invoices" />{invoicesBlock}</Stack>
+        {quotesBlock}
         <Stack spacing={1.5}><SectionHeader title="Details" />{details}</Stack>
-        <Button variant="contained" startIcon={<AddRounded />} onClick={newInvoice} fullWidth>New invoice for this client</Button>
+        <Stack spacing={1}>
+          <Button variant="contained" startIcon={<AddRounded />} onClick={newInvoice} fullWidth>New invoice for this client</Button>
+          <Button variant="outlined" startIcon={<AddRounded />} onClick={() => navigate(`/quotes/new?client=${client.id}`)} fullWidth>New quote for this client</Button>
+        </Stack>
       </Stack>
       <ClientDialog open={editing} client={client} onClose={() => setEditing(false)} />
         {confirmDelete}

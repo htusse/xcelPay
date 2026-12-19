@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { tokens, fonts } from '../theme';
 import { useStore, makeBackup, readBackup } from '../lib/store';
 import { CURRENCIES, currencyLabel, initials, formatDate, formatDateTime, plural } from '../lib/format';
-import { TERM_OPTIONS, nextInvoiceNumber, isEmail, isPhone } from '../lib/invoice';
+import { TERM_OPTIONS, VALIDITY_OPTIONS, nextInvoiceNumber, isEmail, isPhone, paymentLinkError } from '../lib/invoice';
 import { Card, Field, Banner, useIsDesktop, PageTitle } from '../components/ui';
 import { useNotify } from '../components/Notify';
 import { useLeaveGuard } from '../components/LeaveGuard';
@@ -24,6 +24,45 @@ function Section({ title, caption, children }) {
 }
 
 const MAX_LOGO = 300 * 1024;
+
+const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIos = () => /iphone|ipad|ipod/i.test(window.navigator.userAgent) && !/crios|fxios/i.test(window.navigator.userAgent);
+
+// Offers to install XcelPay as an app: a button where the browser allows it, otherwise the steps.
+function InstallApp() {
+  const [offer, setOffer] = useState(() => window.xcelpayInstall || null);
+  const [done, setDone] = useState(isStandalone);
+  useEffect(() => {
+    const ready = () => setOffer(window.xcelpayInstall || null);
+    const installed = () => { setDone(true); setOffer(null); };
+    window.addEventListener('xcelpay-installable', ready);
+    window.addEventListener('appinstalled', installed);
+    return () => { window.removeEventListener('xcelpay-installable', ready); window.removeEventListener('appinstalled', installed); };
+  }, []);
+  const install = async () => {
+    if (!offer) return;
+    offer.prompt();
+    const choice = await offer.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') setDone(true);
+    window.xcelpayInstall = null;
+    setOffer(null);
+  };
+  return (
+    <Section title="Use as an app" caption="Install XcelPay on this device to open it like an app. It also works without an internet connection.">
+      {done ? (
+        <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>XcelPay is installed on this device.</Typography>
+      ) : offer ? (
+        <Button variant="outlined" onClick={install} sx={{ alignSelf: 'flex-start' }}>Install XcelPay</Button>
+      ) : (
+        <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
+          {isIos()
+            ? 'In Safari, tap the Share button, then “Add to Home Screen”.'
+            : 'Use your browser’s menu and choose “Install XcelPay” or “Add to Home screen”.'}
+        </Typography>
+      )}
+    </Section>
+  );
+}
 
 export default function Settings() {
   const { state, dispatch } = useStore();
@@ -95,8 +134,12 @@ export default function Settings() {
     if (f.vatRegistered && !f.vatNumber.trim()) e.vatNumber = 'Enter your VAT number, or switch VAT off';
     if (f.vatRegistered && !(Number(f.vatRate) >= 0)) e.vatRate = 'Enter a VAT rate';
     if (!/^[A-Za-z0-9]{1,8}$/.test(f.numberPrefix)) e.numberPrefix = 'Use 1 to 8 letters or numbers';
+    if (!/^[A-Za-z0-9]{1,8}$/.test(f.quotePrefix || '')) e.quotePrefix = 'Use 1 to 8 letters or numbers';
+    else if ((f.quotePrefix || '').toUpperCase() === f.numberPrefix.toUpperCase()) e.quotePrefix = 'Use a different prefix from invoices';
+    const linkErr = paymentLinkError(f.paymentLink);
+    if (linkErr) e.paymentLink = linkErr;
     if (Object.keys(e).length) { setErrors(e); return; }
-    dispatch({ type: 'saveSettings', settings: { ...f, vatRate: Number(f.vatRate) || 0, numberPrefix: f.numberPrefix.toUpperCase() } });
+    dispatch({ type: 'saveSettings', settings: { ...f, vatRate: Number(f.vatRate) || 0, numberPrefix: f.numberPrefix.toUpperCase(), quotePrefix: f.quotePrefix.toUpperCase(), paymentLink: (f.paymentLink || '').trim() } });
     notify('Settings saved');
   };
 
@@ -171,6 +214,17 @@ export default function Settings() {
     </Section>
   );
 
+  const quoteDefaults = (
+    <Section title="Quote defaults">
+      <Field select label="Quotes are valid for" value={f.defaultValidDays ?? 14} onChange={(e) => set('defaultValidDays', Number(e.target.value))}>
+        {VALIDITY_OPTIONS.map((o) => <MenuItem key={o.days} value={o.days}>{o.label}</MenuItem>)}
+      </Field>
+      <Field label="Quote number prefix" value={f.quotePrefix || ''} onChange={(e) => set('quotePrefix', e.target.value)} error={errors.quotePrefix}
+        help={`Next quote: ${nextInvoiceNumber(state.quotes || [], (f.quotePrefix || 'QUO').toUpperCase())}`} />
+      <Field label="Default quote notes" value={f.defaultQuoteNotes || ''} onChange={(e) => set('defaultQuoteNotes', e.target.value)} multiline minRows={2} />
+    </Section>
+  );
+
   const bank = (
     <Section title="Banking details" caption="Printed on invoices so clients know where to pay.">
       {pair(
@@ -181,8 +235,13 @@ export default function Settings() {
         <Field sx={{ flex: 1 }} label="Account number" value={f.bank.account} onChange={setBank('account')} placeholder="0000 000 000" inputProps={{ inputMode: 'numeric' }} />,
         <Field sx={{ flex: 1 }} label="Branch code" value={f.bank.branch} onChange={setBank('branch')} placeholder="000000" inputProps={{ inputMode: 'numeric' }} />
       )}
+      <Field label="Payment link (optional)" value={f.paymentLink || ''} onChange={(e) => set('paymentLink', e.target.value)} error={errors.paymentLink}
+        placeholder="https://payf.st/your-shop" inputProps={{ inputMode: 'url' }}
+        help="From PayFast, Yoco, SnapScan or your bank. Added to invoices and emails as “Pay online”. {amount} and {number} are filled in for each invoice." />
     </Section>
   );
+
+  const install = <InstallApp />;
 
   const backup = (
     <Section title="Backup" caption="Your invoices are stored only in this browser. Download a backup regularly and keep it somewhere safe.">
@@ -204,8 +263,8 @@ export default function Settings() {
         <>
           <Typography id="restore-title" variant="h1" component="h2" sx={{ mb: 1.5 }}>Restore this backup?</Typography>
           <Typography sx={{ fontSize: 15, lineHeight: '22px', color: tokens.ink700 }}>
-            The backup{restore.exportedAt ? ` from ${formatDate(restore.exportedAt)}` : ''} has {plural(restore.state.invoices.length, 'invoice')} and {plural(restore.state.clients.length, 'client')}.
-            It replaces everything in this browser now: {plural(state.invoices.length, 'invoice')}, {plural(state.clients.length, 'client')} and your settings. You can’t undo this.
+            The backup{restore.exportedAt ? ` from ${formatDate(restore.exportedAt)}` : ''} has {plural(restore.state.invoices.length, 'invoice')}, {plural((restore.state.quotes || []).length, 'quote')} and {plural(restore.state.clients.length, 'client')}.
+            It replaces everything in this browser now: {plural(state.invoices.length, 'invoice')}, {plural((state.quotes || []).length, 'quote')}, {plural(state.clients.length, 'client')} and your settings. You can’t undo this.
           </Typography>
           <Stack direction="row" spacing={1.5} justifyContent="flex-end" sx={{ mt: 3 }}>
             <Button variant="outlined" onClick={() => setRestore(null)}>Cancel</Button>
@@ -228,14 +287,15 @@ export default function Settings() {
       {errCount > 0 && <Banner tone="overdue">Fix {errCount} {errCount === 1 ? 'field' : 'fields'} to save your settings.</Banner>}
       {desktop ? (
         <Stack direction="row" spacing={3} alignItems="flex-start">
-          <Stack spacing={3} sx={{ flex: 1, minWidth: 0 }}>{company}{bank}</Stack>
-          <Stack spacing={3} sx={{ width: 440, flexShrink: 0 }}>{money}{defaults}{backup}</Stack>
+          <Stack spacing={3} sx={{ flex: 1, minWidth: 0 }}>{company}{bank}{quoteDefaults}</Stack>
+          <Stack spacing={3} sx={{ width: 440, flexShrink: 0 }}>{money}{defaults}{backup}{install}</Stack>
         </Stack>
       ) : (
         <>
-          {company}{money}{defaults}{bank}
+          {company}{money}{defaults}{quoteDefaults}{bank}
           {saveBtn}
           {backup}
+          {install}
         </>
       )}
       <Typography variant="caption" color="text.secondary">

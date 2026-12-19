@@ -7,17 +7,34 @@ import { tokens } from '../theme';
 import { Sheet, Field, Banner, useDialogMode } from './ui';
 import { useStore } from '../lib/store';
 import { formatMoney, formatDate, isoDate } from '../lib/format';
-import { totals, daysOverdue, displayStatus, isEmail, dueDateFor, sendProblems, joinList } from '../lib/invoice';
+import { totals, daysOverdue, displayStatus, isEmail, sendProblems, joinList, paymentLinkFor, listOf, withIssueDate, kindOf } from '../lib/invoice';
 import { useNotify } from './Notify';
 
 export function draftEmail(mode, invoice, settings) {
-  const amount = formatMoney(totals(invoice).total, invoice.currency);
+  const t = totals(invoice);
+  const amount = formatMoney(t.total, invoice.currency);
+  const owed = formatMoney(t.balance, invoice.currency);
   const from = settings.company.name || 'us';
   const first = invoice.client?.name ? `Hi ${invoice.client.name},` : 'Hi,';
+  const link = paymentLinkFor(settings, invoice);
+  const pay = link ? `\n\nYou can pay online here: ${link}` : '';
+  if (invoice.kind === 'quote') {
+    if (mode === 'remind') {
+      return {
+        subject: `Following up on quote ${invoice.number}`,
+        body: `${first}\n\nI’m following up on quote ${invoice.number} for ${amount}. It’s valid until ${formatDate(invoice.dueDate)}. Let me know if you have any questions, or reply to accept it.\n\nThank you,\n${from}`,
+      };
+    }
+    return {
+      subject: `Quote ${invoice.number} from ${from}`,
+      body: `${first}\n\nPlease find quote ${invoice.number} for ${amount} attached. It’s valid until ${formatDate(invoice.dueDate)}. Reply to this email to accept it, or with any questions.\n\nThank you,\n${from}`,
+    };
+  }
   if (mode === 'remind') {
+    const part = t.paid > 0 ? ` Thank you for the ${formatMoney(t.paid, invoice.currency)} received so far; ${owed} is still outstanding.` : '';
     return {
       subject: `Reminder: invoice ${invoice.number} is ${displayStatus(invoice) === 'overdue' ? 'overdue' : 'due soon'}`,
-      body: `${first}\n\nA friendly reminder that invoice ${invoice.number} for ${amount} was due on ${formatDate(invoice.dueDate)}. Please let me know if anything is holding it up.\n\nThank you,\n${from}`,
+      body: `${first}\n\nA friendly reminder that invoice ${invoice.number} for ${amount} was due on ${formatDate(invoice.dueDate)}.${part} Please let me know if anything is holding it up.${pay}\n\nThank you,\n${from}`,
     };
   }
   if (mode === 'receipt') {
@@ -28,11 +45,11 @@ export function draftEmail(mode, invoice, settings) {
   }
   return {
     subject: `Invoice ${invoice.number} from ${from}`,
-    body: `${first}\n\nPlease find invoice ${invoice.number} for ${amount} attached. Payment is due by ${formatDate(invoice.dueDate)}.\n\nThank you,\n${from}`,
+    body: `${first}\n\nPlease find invoice ${invoice.number} for ${amount} attached. Payment is due by ${formatDate(invoice.dueDate)}.${pay}\n\nThank you,\n${from}`,
   };
 }
 
-const TITLES = { send: 'Send invoice', remind: 'Send reminder', receipt: 'Send receipt' };
+const titleFor = (mode, invoice) => ({ send: `Send ${kindOf(invoice).noun}`, remind: invoice.kind === 'quote' ? 'Follow up' : 'Send reminder', receipt: 'Send receipt' }[mode]);
 
 // The app has no mail server, so "Send" opens the person's email app with everything filled in.
 // The PDF can't be attached through a mailto link, so it's downloaded alongside.
@@ -52,7 +69,7 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
   }, [open, mode, invoice, settings]);
   if (!invoice) return null;
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const problems = mode === 'send' && invoice.status === 'draft' ? sendProblems(invoice, state.invoices) : null;
+  const problems = mode === 'send' && invoice.status === 'draft' ? sendProblems(invoice, listOf(state, invoice.kind)) : null;
   const send = () => {
     if (problems) return;
     if (!isEmail(form.to)) {
@@ -74,11 +91,11 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
     <Sheet
       open={open}
       onClose={onClose}
-      title={TITLES[mode]}
+      title={titleFor(mode, invoice)}
       actions={[
         desktop && <Button key="c" variant="outlined" onClick={onClose}>Cancel</Button>,
         <Button key="s" variant="contained" startIcon={<SendOutlined />} onClick={send} fullWidth={!desktop} disabled={Boolean(problems)}>
-          {TITLES[mode]}
+          {titleFor(mode, invoice)}
         </Button>,
       ].filter(Boolean)}
     >
@@ -92,7 +109,7 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
             </Button>
           }
         >
-          This draft is dated {formatDate(invoice.issueDate)}. Date it today instead? It would then be due {formatDate(dueDateFor(isoDate(), invoice.termsDays))}.
+          This draft is dated {formatDate(invoice.issueDate)}. Date it today instead? It would then be {invoice.kind === 'quote' ? 'valid until' : 'due'} {formatDate(withIssueDate(invoice, isoDate()).dueDate)}.
         </Banner>
       )}
       {mode === 'remind' && overdue && (
@@ -122,7 +139,7 @@ export default function SendDialog({ open, mode = 'send', invoice, onClose, onDo
       />
       <Typography variant="caption" color="text.secondary">
         Your email app opens with this message ready to send.
-        {mode === 'send' && ' The invoice is marked as sent.'}
+        {mode === 'send' && ` The ${kindOf(invoice).noun} is marked as sent.`}
       </Typography>
     </Sheet>
   );

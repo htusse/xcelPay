@@ -19,7 +19,8 @@ import { tokens } from '../theme';
 import { useStore, newInvoice } from '../lib/store';
 import { formatMoney, formatDate, parseAmount, readAmount, plural, formatQty } from '../lib/format';
 import {
-  TERM_OPTIONS, dueDateFor, totals, lineTotal, nextInvoiceNumber, validateStep, validateItem, newId, termsLabel,
+  TERM_OPTIONS, VALIDITY_OPTIONS, CUSTOM, isCustomTerms, REPEAT_OPTIONS, repeatLabel, addPeriod, withIssueDate, discountLabel, KIND, listOf,
+  dueDateFor, totals, lineTotal, nextInvoiceNumber, validateStep, validateItem, newId, termsLabel,
 } from '../lib/invoice';
 import { Card, Field, Avatar, Banner, Pill, DashedAdd, Sheet, KV, useIsDesktop, useIsWide, PageTitle } from '../components/ui';
 import { PdfPreview } from '../components/InvoicePDF';
@@ -88,7 +89,7 @@ function Radio({ on }) {
   );
 }
 
-function StepClient({ inv, setClient, error, desktop }) {
+function StepClient({ inv, setClient, error, desktop, noun = 'invoice' }) {
   const { state } = useStore();
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -97,7 +98,7 @@ function StepClient({ inv, setClient, error, desktop }) {
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <Stack spacing={2}>
-      <Typography variant="h2" component="h2">Who is this invoice for?</Typography>
+      <Typography variant="h2" component="h2">Who is this {noun} for?</Typography>
       {state.clients.length > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, height: 48, px: 1.75, borderRadius: 3, bgcolor: '#fff', border: `1px solid ${tokens.line}` }}>
           <SearchRounded sx={{ fontSize: 18, color: tokens.ink500 }} />
@@ -298,6 +299,7 @@ function Totals({ inv }) {
   return (
     <Card>
       <KV k="Subtotal" v={formatMoney(t.subtotal, inv.currency)} />
+      {t.discount > 0 && <KV k={discountLabel(inv.discount)} v={`-${formatMoney(t.discount, inv.currency)}`} />}
       <KV k={inv.vatEnabled ? `VAT (${inv.vatRate}%)` : 'VAT'} v={inv.vatEnabled ? formatMoney(t.vat, inv.currency) : 'Not charged'} muted={!inv.vatEnabled} />
       <Box sx={{ height: '1px', bgcolor: 'divider' }} />
       <KV k="Total" v={formatMoney(t.total, inv.currency)} strong />
@@ -360,35 +362,68 @@ function StepItems({ inv, setItems, errors, desktop, recent }) {
   );
 }
 
-function StepTerms({ inv, patch, errors, desktop }) {
+function StepTerms({ inv, patch, errors, desktop, K }) {
   const { state } = useStore();
+  const quote = K.kind === 'quote';
   const pair = (a, b) => (desktop ? <Stack direction="row" spacing={2}>{a}{b}</Stack> : <>{a}{b}</>);
+  const options = [...(quote ? VALIDITY_OPTIONS : TERM_OPTIONS), { days: CUSTOM, label: 'Custom date' }];
+  const custom = isCustomTerms(inv.termsDays);
+  const d = inv.discount || null;
+  const dType = d ? d.type : '';
+  const setDiscount = (type, valueInput) => {
+    if (!type) { patch({ discount: null }); return; }
+    const v = valueInput ?? d?.valueInput ?? (d?.value != null ? String(d.value) : '');
+    patch({ discount: { type, valueInput: v, value: readAmount(v).value || 0 } });
+  };
+  const t = totals(inv);
+  const every = inv.recurrence?.every || '';
   return (
     <Stack spacing={desktop ? 2.5 : 2}>
       <Typography variant="h2" component="h2">Dates and terms</Typography>
       {pair(
-        <Field sx={{ flex: 1 }} label="Invoice number" value={inv.number} onChange={(e) => patch({ number: e.target.value })} error={errors.number} help="Numbered automatically. You can change it." />,
+        <Field sx={{ flex: 1 }} label={`${K.Noun} number`} value={inv.number} onChange={(e) => patch({ number: e.target.value })} error={errors.number} help="Numbered automatically. You can change it." />,
         <Field sx={{ flex: 1 }} label="Issue date" type="date" value={inv.issueDate} error={errors.issueDate}
-          onChange={(e) => patch({ issueDate: e.target.value, dueDate: dueDateFor(e.target.value, inv.termsDays) })} help={desktop ? 'Today by default' : undefined} />
+          onChange={(e) => setInvDate(inv, e.target.value, patch)} help={desktop ? 'Today by default' : undefined} />
       )}
       <Stack spacing={1}>
-        <Typography id="terms-label" sx={{ fontSize: 13, fontWeight: 500, opacity: 0.85 }}>Payment terms</Typography>
+        <Typography id="terms-label" sx={{ fontSize: 13, fontWeight: 500, opacity: 0.85 }}>{quote ? 'Valid for' : 'Payment terms'}</Typography>
         <Box role="group" aria-labelledby="terms-label" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-          {TERM_OPTIONS.map((o) => (
-            <Pill key={o.days} selected={Number(inv.termsDays) === o.days} onClick={() => patch({ termsDays: o.days, dueDate: dueDateFor(inv.issueDate, o.days) })}>{o.label}</Pill>
+          {options.map((o) => (
+            <Pill key={o.days} selected={o.days === CUSTOM ? custom : !custom && Number(inv.termsDays) === o.days}
+              onClick={() => patch(o.days === CUSTOM ? { termsDays: CUSTOM } : { termsDays: o.days, dueDate: dueDateFor(inv.issueDate, o.days) })}>{o.label}</Pill>
           ))}
         </Box>
       </Stack>
+      {custom && (
+        <Field label={quote ? 'Valid until' : 'Due date'} type="date" value={inv.dueDate} error={errors.dueDate}
+          inputProps={{ min: inv.issueDate }} onChange={(e) => patch({ dueDate: e.target.value })} sx={{ maxWidth: desktop ? 320 : 'none' }} />
+      )}
       <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 1.75, borderRadius: 3.5, bgcolor: tokens.brand50 }}>
         <CalendarTodayOutlined sx={{ fontSize: 20, color: tokens.brand700 }} />
         <Box>
-          <Typography sx={{ fontSize: 15, fontWeight: 600, color: tokens.brand700 }}>Due {formatDate(inv.dueDate)}</Typography>
+          <Typography sx={{ fontSize: 15, fontWeight: 600, color: tokens.brand700 }}>{K.dueLabel} {formatDate(inv.dueDate)}</Typography>
           <Typography variant="caption" sx={{ color: tokens.ink700 }}>
-            {Number(inv.termsDays) === 0 ? 'Due on receipt' : `${inv.termsDays} days after the issue date`}
+            {custom ? 'Date you chose' : Number(inv.termsDays) === 0 ? (quote ? 'Valid on the day only' : 'Due on receipt') : `${inv.termsDays} days after the issue date`}
           </Typography>
         </Box>
       </Stack>
       <Card>
+        <Stack spacing={1}>
+          <Typography id="discount-label" sx={{ fontSize: 15, fontWeight: 600 }}>Discount</Typography>
+          <Box role="group" aria-labelledby="discount-label" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            {[['', 'No discount'], ['percent', 'Percentage'], ['amount', 'Amount']].map(([k, label]) => (
+              <Pill key={k || 'none'} selected={dType === k} onClick={() => setDiscount(k)}>{label}</Pill>
+            ))}
+          </Box>
+          {dType && (
+            <Stack direction="row" spacing={1.5} alignItems="flex-start">
+              <Field label={dType === 'percent' ? 'Discount (%)' : `Discount (${inv.currency})`} value={d.valueInput ?? String(d.value ?? '')} error={errors.discount}
+                inputProps={{ inputMode: 'decimal' }} onChange={(e) => setDiscount(dType, e.target.value)} sx={{ maxWidth: 200 }} />
+              {t.discount > 0 && <Typography sx={{ pt: '34px', fontSize: 14, color: tokens.ink700 }}>-{formatMoney(t.discount, inv.currency)}</Typography>}
+            </Stack>
+          )}
+        </Stack>
+        <Box sx={{ height: '1px', bgcolor: 'divider', my: 1 }} />
         <Stack direction="row" spacing={1.5} alignItems="center">
           <Box sx={{ flex: 1 }}>
             <Typography component="label" htmlFor="vat-toggle" sx={{ fontSize: 15, fontWeight: 600 }}>Charge VAT</Typography>
@@ -405,9 +440,33 @@ function StepTerms({ inv, patch, errors, desktop }) {
             onChange={(e) => patch({ vatRate: e.target.value.replace(/[^\d.]/g, '') })} sx={{ maxWidth: 200 }} />
         )}
       </Card>
-      <Field label="Notes for your client (optional)" value={inv.notes} onChange={(e) => patch({ notes: e.target.value })} multiline minRows={3} placeholder="Thank you for your business." />
+      {!quote && (
+        <Stack spacing={1}>
+          <Typography id="repeat-label" sx={{ fontSize: 13, fontWeight: 500, opacity: 0.85 }}>Repeat this invoice</Typography>
+          <Box role="group" aria-labelledby="repeat-label" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            {REPEAT_OPTIONS.map((o) => (
+              <Pill key={o.every || 'none'} selected={every === o.every}
+                onClick={() => patch({ recurrence: o.every ? { every: o.every, next: inv.recurrence?.every === o.every ? inv.recurrence.next : addPeriod(inv.issueDate, o.every), active: true } : null })}>{o.label}</Pill>
+            ))}
+          </Box>
+          {every && (
+            <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+              A new draft copy is created on {formatDate(inv.recurrence.next)}, then {repeatLabel(every).toLowerCase()}, when XcelPay is open. You check and send each one.
+            </Typography>
+          )}
+        </Stack>
+      )}
+      <Field label={`Notes for your client (optional)`} value={inv.notes} onChange={(e) => patch({ notes: e.target.value })} multiline minRows={3} placeholder={quote ? 'What’s included, and how to accept.' : 'Thank you for your business.'} />
     </Stack>
   );
+}
+
+// A new issue date moves the due date with it (keeping a custom date's gap) and the first repeat date.
+function setInvDate(inv, issueDate, patch) {
+  const moved = withIssueDate(inv, issueDate);
+  const p = { issueDate: moved.issueDate, dueDate: moved.dueDate };
+  if (inv.recurrence?.every && !inv.sentAt) p.recurrence = { ...inv.recurrence, next: addPeriod(issueDate, inv.recurrence.every) };
+  patch(p);
 }
 
 function ReviewBlock({ title, onEdit, children, last }) {
@@ -422,10 +481,10 @@ function ReviewBlock({ title, onEdit, children, last }) {
   );
 }
 
-function StepReview({ inv, jump, desktop }) {
+function StepReview({ inv, jump, desktop, K }) {
   const t = totals(inv);
   const blocks = [
-    <ReviewBlock key="c" title="Bill to" onEdit={() => jump(0)}>
+    <ReviewBlock key="c" title={K.kind === 'quote' ? 'Prepared for' : 'Bill to'} onEdit={() => jump(0)}>
       <Box>
         <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{inv.client?.name}</Typography>
         <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{[inv.client?.email, desktop && inv.client?.address].filter(Boolean).join(' · ')}</Typography>
@@ -435,13 +494,15 @@ function StepReview({ inv, jump, desktop }) {
       {inv.items.map((it) => (
         <KV key={it.id} k={<Box component="span" sx={{ color: 'text.primary' }}>{it.description}{Number(it.quantity) !== 1 ? ` × ${formatQty(it.quantity)}` : ''}</Box>} v={formatMoney(lineTotal(it), inv.currency)} />
       ))}
+      {t.discount > 0 && <KV k={discountLabel(inv.discount)} v={`-${formatMoney(t.discount, inv.currency)}`} />}
       <KV k={inv.vatEnabled ? `VAT (${inv.vatRate}%)` : 'VAT'} v={inv.vatEnabled ? formatMoney(t.vat, inv.currency) : 'Not charged'} muted={!inv.vatEnabled} />
       <KV k="Total" v={formatMoney(t.total, inv.currency)} strong />
     </ReviewBlock>,
     <ReviewBlock key="t" title="Terms" onEdit={() => jump(2)} last>
-      <KV k="Invoice number" v={inv.number} />
+      <KV k={`${K.Noun} number`} v={inv.number} />
       <KV k="Issued" v={formatDate(inv.issueDate)} />
-      <KV k="Due" v={`${formatDate(inv.dueDate)} (${termsLabel(inv.termsDays)})`} />
+      <KV k={K.dueLabel} v={isCustomTerms(inv.termsDays) ? formatDate(inv.dueDate) : `${formatDate(inv.dueDate)} (${termsLabel(inv.termsDays)})`} />
+      {inv.recurrence?.every && <KV k="Repeats" v={`${repeatLabel(inv.recurrence.every)}, next ${formatDate(inv.recurrence.next)}`} />}
       {inv.notes?.trim() && <KV k="Notes" v={inv.notes.trim()} wrap />}
     </ReviewBlock>,
   ];
@@ -453,7 +514,8 @@ function StepReview({ inv, jump, desktop }) {
   );
 }
 
-export default function InvoiceEditor() {
+export default function InvoiceEditor({ kind = 'invoice' }) {
+  const K = KIND[kind];
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -461,15 +523,17 @@ export default function InvoiceEditor() {
   const wide = useIsWide();
   const notify = useNotify();
   const { state, dispatch } = useStore();
-  const existing = id ? state.invoices.find((i) => i.id === id) : null;
+  const docs = listOf(state, kind);
+  const prefix = state.settings[K.prefixKey] || K.defaultPrefix;
+  const existing = id ? docs.find((i) => i.id === id) : null;
   const editing = Boolean(existing);
   // Remembers that this invoice existed when the editor opened, to tell "deleted elsewhere" from "never existed".
   const wasFound = useRef(Boolean(existing));
 
   const [inv, setInv] = useState(() => {
     if (existing) return JSON.parse(JSON.stringify(existing));
-    const fresh = newInvoice({ ...state, clientId: params.get('client') });
-    return { ...fresh, number: nextInvoiceNumber(state.invoices, state.settings.numberPrefix) };
+    const fresh = newInvoice({ ...state, clientId: params.get('client'), kind });
+    return { ...fresh, number: nextInvoiceNumber(docs, prefix) };
   });
   const startStep = params.has('step') ? Math.min(3, Math.max(0, Number(params.get('step')) || 0)) : null;
   const [step, setStep] = useState(() => (existing ? startStep ?? 1 : params.get('client') ? 1 : 0));
@@ -480,43 +544,43 @@ export default function InvoiceEditor() {
   const initialJson = useRef(JSON.stringify(inv));
   const dirty = JSON.stringify(inv) !== initialJson.current;
   const guard = useLeaveGuard(dirty, {
-    title: editing ? 'Discard your changes?' : 'Leave this invoice?',
-    body: editing ? `Your changes to ${existing?.number} haven’t been saved.` : 'This invoice hasn’t been saved. Save it as a draft to keep it.',
+    title: editing ? 'Discard your changes?' : `Leave this ${K.noun}?`,
+    body: editing ? `Your changes to ${existing?.number} haven’t been saved.` : `This ${K.noun} hasn’t been saved. Save it as a draft to keep it.`,
   });
   const safeBack = useSafeBack();
 
   const recent = useMemo(() => {
     const seen = new Map();
-    [...state.invoices].reverse().forEach((i) => i.items.forEach((it) => {
+    [...state.invoices, ...(state.quotes || [])].reverse().forEach((i) => i.items.forEach((it) => {
       if (it.description && !seen.has(it.description)) seen.set(it.description, { description: it.description, unitPrice: it.unitPrice });
     }));
     return [...seen.values()].slice(0, 4);
-  }, [state.invoices]);
+  }, [state.invoices, state.quotes]);
 
   if (id && !existing && wasFound.current) {
     // Deleted in another tab or window while this one was editing it.
     const saveCopy = () => {
-      const taken = (n) => state.invoices.some((o) => o.number === n);
+      const taken = (n) => docs.some((o) => o.number === n);
       const n = inv.number.trim();
       const copy = {
-        ...inv, id: newId('inv'), status: 'draft', sentAt: undefined, paidAt: undefined, reminders: [],
-        number: n && !taken(n) ? n : nextInvoiceNumber(state.invoices, state.settings.numberPrefix),
+        ...inv, id: newId(kind === 'quote' ? 'quo' : 'inv'), status: 'draft', sentAt: undefined, paidAt: undefined, reminders: [], payments: [],
+        number: n && !taken(n) ? n : nextInvoiceNumber(docs, prefix),
       };
       dispatch({ type: 'saveInvoice', invoice: copy });
       guard.allow();
       notify(`Saved as draft ${copy.number}`);
-      navigate(`/invoices/${copy.id}`);
+      navigate(`${K.base}/${copy.id}`);
     };
     return (
       <Stack spacing={2} sx={{ p: desktop ? 0 : 2.5, maxWidth: 560 }}>
-        <Typography variant="h1">This invoice was deleted</Typography>
+        <Typography variant="h1">This {K.noun} was deleted</Typography>
         <Typography sx={{ color: tokens.ink700 }}>
           It was deleted in another tab or window while you were editing it.
           {dirty ? ' Your unsaved changes are still here: save them as a new draft to keep them.' : ''}
         </Typography>
         <Stack direction="row" spacing={1.5}>
           {dirty && <Button variant="contained" onClick={saveCopy}>Save as a new draft</Button>}
-          <Button variant={dirty ? 'outlined' : 'contained'} onClick={() => navigate('/invoices')}>Back to invoices</Button>
+          <Button variant={dirty ? 'outlined' : 'contained'} onClick={() => navigate(K.base)}>Back to {K.plural}</Button>
         </Stack>
         {guard.dialog}
       </Stack>
@@ -526,8 +590,8 @@ export default function InvoiceEditor() {
   if (id && !existing) {
     return (
       <Stack spacing={2} sx={{ p: desktop ? 0 : 2.5 }}>
-        <Typography variant="h1">Invoice not found</Typography>
-        <Button variant="contained" onClick={() => navigate('/invoices')} sx={{ alignSelf: 'flex-start' }}>Back to invoices</Button>
+        <Typography variant="h1">{K.Noun} not found</Typography>
+        <Button variant="contained" onClick={() => navigate(K.base)} sx={{ alignSelf: 'flex-start' }}>Back to {K.plural}</Button>
       </Stack>
     );
   }
@@ -552,14 +616,14 @@ export default function InvoiceEditor() {
     window.scrollTo({ top: 0 });
   };
   const next = () => {
-    const e = validateStep(step, inv, state.invoices);
+    const e = validateStep(step, inv, docs);
     if (Object.keys(e).length) { setErrors(e); return; }
     goto(step + 1);
   };
   const jump = (s) => {
     // Moving forward checks every step in between.
     for (let k = step; k < s; k += 1) {
-      const e = validateStep(k, inv, state.invoices);
+      const e = validateStep(k, inv, docs);
       if (Object.keys(e).length) { setStep(k); setErrors(e); return; }
     }
     goto(s);
@@ -568,8 +632,10 @@ export default function InvoiceEditor() {
   const persist = () => {
     const saved = {
       ...inv,
-      number: inv.number.trim() || nextInvoiceNumber(state.invoices, state.settings.numberPrefix),
+      number: inv.number.trim() || nextInvoiceNumber(docs, prefix),
       vatRate: Number(inv.vatRate) || 0,
+      discount: inv.discount && Number(inv.discount.value) > 0 ? { type: inv.discount.type, value: Number(inv.discount.value) } : null,
+      dueDate: isCustomTerms(inv.termsDays) ? inv.dueDate : dueDateFor(inv.issueDate, inv.termsDays),
       items: cleanItems(inv.items.filter((it) => it.description?.trim() || Number(it.unitPrice))),
     };
     dispatch({ type: 'saveInvoice', invoice: saved });
@@ -577,7 +643,7 @@ export default function InvoiceEditor() {
   };
   const firstProblem = (steps) => {
     for (const k of steps) {
-      const e = validateStep(k, inv, state.invoices);
+      const e = validateStep(k, inv, docs);
       if (Object.keys(e).length) return { step: k, errors: e };
     }
     return null;
@@ -594,42 +660,42 @@ export default function InvoiceEditor() {
   };
   const saveDraft = () => {
     if (editing && existing.status !== 'draft') {
-      // A sent or paid invoice must stay complete and valid, whichever save button is used.
+      // A sent or paid document must stay complete and valid, whichever save button is used.
       const p = firstProblem([0, 1, 2]);
       if (p) { showProblem(p); notify('Fix the highlighted field before saving'); return; }
     } else {
       // Drafts may be unfinished, but never saved with an unclear amount or a duplicate number.
       const badAmount = inv.items.some((it) => it.unitPriceInput !== undefined && it.unitPriceInput !== '' && (readAmount(it.unitPriceInput).ambiguous || readAmount(it.unitPriceInput).invalid));
-      if (badAmount) { showProblem({ step: 1, errors: validateStep(1, inv, state.invoices) }); notify('Fix the highlighted price before saving'); return; }
+      if (badAmount) { showProblem({ step: 1, errors: validateStep(1, inv, docs) }); notify('Fix the highlighted price before saving'); return; }
       const n = inv.number.trim();
-      if (n && state.invoices.some((o) => o.id !== inv.id && o.number === n)) {
-        showProblem({ step: 2, errors: { number: 'Another invoice already uses this number' } });
-        notify('Change the invoice number before saving');
+      if (n && docs.some((o) => o.id !== inv.id && o.number === n)) {
+        showProblem({ step: 2, errors: { number: `Another ${K.noun} already uses this number` } });
+        notify(`Change the ${K.noun} number before saving`);
         return;
       }
     }
     const saved = persist();
     notify(editing ? 'Changes saved' : `${saved.number} saved as draft`);
-    leaveTo(`/invoices/${saved.id}`);
+    leaveTo(`${K.base}/${saved.id}`);
   };
   const finish = (send) => {
     const p = firstProblem([0, 1, 2]);
     if (p) { showProblem(p); return; }
     const saved = persist();
     notify(editing ? 'Changes saved' : `${saved.number} saved`);
-    leaveTo(`/invoices/${saved.id}${send ? '?send=1' : ''}`);
+    leaveTo(`${K.base}/${saved.id}${send ? '?send=1' : ''}`);
   };
-  const cancel = () => (editing ? navigate(`/invoices/${existing.id}`) : safeBack('/invoices'));
+  const cancel = () => (editing ? navigate(`${K.base}/${existing.id}`) : safeBack(K.base));
 
   const sent = editing && existing.status !== 'draft';
-  const title = editing ? `Edit ${existing.number}` : 'New invoice';
+  const title = editing ? `Edit ${existing.number}` : `New ${K.noun}`;
   const nextLabel = step < 3 ? `Next: ${STEPS[step + 1]}` : null;
 
   const stepBody = [
-    <StepClient key={0} inv={inv} setClient={setClient} error={errors.client} desktop={desktop} />,
+    <StepClient key={0} inv={inv} setClient={setClient} error={errors.client} desktop={desktop} noun={K.noun} />,
     <StepItems key={1} inv={inv} setItems={setItems} errors={errors} desktop={desktop} recent={recent} />,
-    <StepTerms key={2} inv={inv} patch={patch} errors={errors} desktop={desktop} />,
-    <StepReview key={3} inv={inv} jump={jump} desktop={desktop} />,
+    <StepTerms key={2} inv={inv} patch={patch} errors={errors} desktop={desktop} K={K} />,
+    <StepReview key={3} inv={inv} jump={jump} desktop={desktop} K={K} />,
   ][step];
 
   const finishButtons = sent
@@ -645,7 +711,9 @@ export default function InvoiceEditor() {
   const paid = editing && existing.status === 'paid';
   const sentBanner = sent && (
     <Banner tone="warning">
-      {paid
+      {kind === 'quote'
+        ? `This quote was sent${existing.sentAt ? ` on ${formatDate(existing.sentAt, desktop ? undefined : 'd MMM')}` : ''}. Save your changes, then resend it so your client has the latest version.`
+        : paid
         ? `This invoice is marked as paid${existing.paidAt ? ` (${formatDate(existing.paidAt, desktop ? undefined : 'd MMM')})` : ''}. Your changes won’t affect that payment. If the amount changes, tell your client and resend it.`
         : desktop
           ? `This invoice was sent${existing.sentAt ? ` on ${formatDate(existing.sentAt)}` : ''}. Save your changes, then resend it so your client has the latest version.`
@@ -687,12 +755,13 @@ export default function InvoiceEditor() {
         {inv.items.length ? (
           <>
             <KV k="Subtotal" v={formatMoney(t.subtotal, inv.currency)} />
+            {t.discount > 0 && <KV k={discountLabel(inv.discount)} v={`-${formatMoney(t.discount, inv.currency)}`} />}
             <KV k={inv.vatEnabled ? `VAT (${inv.vatRate}%)` : 'VAT'} v={inv.vatEnabled ? formatMoney(t.vat, inv.currency) : 'Not charged'} muted={!inv.vatEnabled} />
             <Box sx={{ height: '1px', bgcolor: 'divider' }} />
             <KV k="Total" v={formatMoney(t.total, inv.currency)} strong />
           </>
         ) : <KV k="Items" v="Added in step 2" muted />}
-        <KV k="Due" v={maxReached >= 2 || editing ? formatDate(inv.dueDate) : 'Set in step 3'} muted={!(maxReached >= 2 || editing)} />
+        <KV k={K.dueLabel} v={maxReached >= 2 || editing ? formatDate(inv.dueDate) : 'Set in step 3'} muted={!(maxReached >= 2 || editing)} />
       </Card>
     );
     return (

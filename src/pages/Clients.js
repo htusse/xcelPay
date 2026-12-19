@@ -19,9 +19,11 @@ export function clientStats(clientId, invoices, currency) {
   const overdue = unpaid.filter((i) => displayStatus(i) === 'overdue');
   const paid = mine.filter((i) => i.status === 'paid');
   const drafts = mine.filter((i) => i.status === 'draft');
-  const sumIn = (list) => list.filter((i) => (i.currency || currency) === currency).reduce((s, i) => s + totals(i).total, 0);
+  const inCur = (list) => list.filter((i) => (i.currency || currency) === currency);
+  const sumOf = (list, k) => Math.round(inCur(list).reduce((s, i) => s + totals(i)[k], 0) * 100) / 100;
   const last = [...mine].sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''))[0];
-  return { mine, unpaid, overdue, paid, drafts, outstanding: sumIn(unpaid), overdueAmount: sumIn(overdue), paidAmount: sumIn(paid), last };
+  // Outstanding is what is still owed (after part-payments); paid to date counts every payment received.
+  return { mine, unpaid, overdue, paid, drafts, outstanding: sumOf(unpaid, 'balance'), overdueAmount: sumOf(overdue, 'balance'), paidAmount: sumOf(mine, 'paid'), last };
 }
 
 function subline(st, currency) {

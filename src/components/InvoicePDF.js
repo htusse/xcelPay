@@ -4,7 +4,7 @@ import { Box } from '@mui/material';
 import generatePDF, { Margin, Resolution } from 'react-to-pdf';
 import { tokens, fonts } from '../theme';
 import { formatMoney, formatDate, initials, formatQty } from '../lib/format';
-import { totals, lineTotal, termsLabel, displayStatus } from '../lib/invoice';
+import { totals, lineTotal, termsLabel, displayStatus, discountLabel, paymentLinkFor, isCustomTerms } from '../lib/invoice';
 
 // A4 at 96 dpi. Sizes follow the Figma "P01 Invoice PDF (A4)" frame (595 pt wide) × 1.334.
 // Height is 1122, not 1123: react-to-pdf pages at 1122.5 px, and an extra half-pixel would
@@ -56,12 +56,16 @@ export function paginate({ rows, first, cont, head, foot, bottom }) {
 const InvoicePDF = forwardRef(function InvoicePDF({ invoice, settings, gap = 0, onPages }, ref) {
   const { company, bank } = settings;
   const cur = invoice.currency || settings.currency;
-  const { subtotal, vat, total } = totals(invoice);
+  const { subtotal, discount, vat, total, paid: received, balance } = totals(invoice);
+  const quote = invoice.kind === 'quote';
   const status = displayStatus(invoice);
-  const paid = status === 'paid';
+  const paid = !quote && status === 'paid';
+  const partly = !quote && !paid && received > 0;
   const client = invoice.client || {};
-  const hasBank = bank.bank || bank.holder || bank.account || bank.branch;
-  const title = invoice.vatEnabled ? 'Tax invoice' : 'Invoice';
+  const payLink = paymentLinkFor(settings, invoice);
+  const hasBank = !quote && (bank.bank || bank.holder || bank.account || bank.branch || payLink);
+  const title = quote ? 'Quote' : invoice.vatEnabled ? 'Tax invoice' : 'Invoice';
+  const dueWord = quote ? 'Valid until' : 'Due';
   const cell = (w, right) => ({ width: w, flexShrink: 0, textAlign: right ? 'right' : 'left' });
   const items = invoice.items || [];
 
@@ -95,20 +99,20 @@ const InvoicePDF = forwardRef(function InvoicePDF({ invoice, settings, gap = 0, 
             invoice.vatEnabled && settings.vatNumber && `VAT no. ${settings.vatNumber}`,
           ]}
         />
-        <Col title="Bill to" lines={[client.name || 'No client yet', client.address, client.email, client.vatNumber && `VAT no. ${client.vatNumber}`]} />
+        <Col title={quote ? 'Prepared for' : 'Bill to'} lines={[client.name || 'No client yet', client.address, client.email, client.vatNumber && `VAT no. ${client.vatNumber}`]} />
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <Box sx={t.label}>Details</Box>
           <Box sx={t.body}>Issued&nbsp;&nbsp;{formatDate(invoice.issueDate)}</Box>
-          <Box sx={t.body}>Due&nbsp;&nbsp;{formatDate(invoice.dueDate)}</Box>
-          <Box sx={t.body}>Terms&nbsp;&nbsp;{termsLabel(invoice.termsDays)}</Box>
+          <Box sx={t.body}>{dueWord}&nbsp;&nbsp;{formatDate(invoice.dueDate)}</Box>
+          {!quote && !isCustomTerms(invoice.termsDays) && <Box sx={t.body}>Terms&nbsp;&nbsp;{termsLabel(invoice.termsDays)}</Box>}
         </Box>
       </Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: '21px', py: '18px', borderRadius: '13px', bgcolor: paid ? tokens.status.paid.bg : tokens.brand50 }}>
         <Box>
-          <Box sx={{ ...t.label, color: tokens.ink700 }}>{paid ? 'Amount paid' : 'Amount due'}</Box>
-          <Box sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 29, lineHeight: '35px', color: tokens.brand700 }}>{formatMoney(total, cur)}</Box>
+          <Box sx={{ ...t.label, color: tokens.ink700 }}>{quote ? 'Quote total' : paid ? 'Amount paid' : partly ? 'Balance due' : 'Amount due'}</Box>
+          <Box sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 29, lineHeight: '35px', color: tokens.brand700 }}>{formatMoney(partly ? balance : total, cur)}</Box>
         </Box>
-        <Box sx={{ ...t.strong, color: tokens.brand700 }}>{paid ? `Paid ${formatDate(invoice.paidAt)}` : `Due ${formatDate(invoice.dueDate)}`}</Box>
+        <Box sx={{ ...t.strong, color: tokens.brand700 }}>{paid ? `Paid ${formatDate(invoice.paidAt)}` : `${dueWord} ${formatDate(invoice.dueDate)}`}</Box>
       </Box>
     </Box>
   );
@@ -145,6 +149,11 @@ const InvoicePDF = forwardRef(function InvoicePDF({ invoice, settings, gap = 0, 
           <Box sx={{ display: 'flex', justifyContent: 'space-between', ...t.body }}>
             <span>Subtotal</span><Box component="span" sx={{ color: tokens.ink900 }}>{formatMoney(subtotal, cur)}</Box>
           </Box>
+          {discount > 0 && (
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', ...t.body }}>
+              <span>{discountLabel(invoice.discount)}</span><Box component="span" sx={{ color: tokens.ink900 }}>-{formatMoney(discount, cur)}</Box>
+            </Box>
+          )}
           {invoice.vatEnabled && (
             <Box sx={{ display: 'flex', justifyContent: 'space-between', ...t.body }}>
               <span>VAT ({invoice.vatRate}%)</span><Box component="span" sx={{ color: tokens.ink900 }}>{formatMoney(vat, cur)}</Box>
@@ -155,6 +164,16 @@ const InvoicePDF = forwardRef(function InvoicePDF({ invoice, settings, gap = 0, 
             <Box sx={{ ...t.strong, fontSize: 14.5 }}>Total ({cur})</Box>
             <Box sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 21, lineHeight: '26px' }}>{formatMoney(total, cur)}</Box>
           </Box>
+          {(partly || (paid && (invoice.payments || []).length > 1)) && (
+            <>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', ...t.body }}>
+                <span>Paid</span><Box component="span" sx={{ color: tokens.ink900 }}>-{formatMoney(received, cur)}</Box>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', ...t.strong }}>
+                <span>Balance due</span><span>{formatMoney(balance, cur)}</span>
+              </Box>
+            </>
+          )}
         </Box>
       </Box>
       {(hasBank || invoice.notes) && (
@@ -166,7 +185,8 @@ const InvoicePDF = forwardRef(function InvoicePDF({ invoice, settings, gap = 0, 
               {bank.holder && <Box sx={t.body}>Account holder: {bank.holder}</Box>}
               {bank.account && <Box sx={t.body}>Account number: {bank.account}</Box>}
               {bank.branch && <Box sx={t.body}>Branch code: {bank.branch}</Box>}
-              <Box sx={{ ...t.body, fontWeight: 600, color: tokens.ink900 }}>Reference: {invoice.number}</Box>
+              {(bank.bank || bank.account) && <Box sx={{ ...t.body, fontWeight: 600, color: tokens.ink900 }}>Reference: {invoice.number}</Box>}
+              {payLink && !paid && <Box sx={{ ...t.body, color: tokens.ink900, overflowWrap: 'anywhere' }}>Pay online: <Box component="span" sx={{ fontWeight: 600, color: tokens.brand700 }}>{payLink}</Box></Box>}
             </Box>
           )}
           {invoice.notes && (
@@ -276,7 +296,7 @@ export function PdfPreview({ invoice, settings, maxWidth }) {
     <Box ref={boxRef} sx={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
       <Box
         role="img"
-        aria-label={`Preview of invoice ${invoice.number || 'draft'}${count > 1 ? `, ${count} pages` : ''}`}
+        aria-label={`Preview of ${invoice.kind === 'quote' ? 'quote' : 'invoice'} ${invoice.number || 'draft'}${count > 1 ? `, ${count} pages` : ''}`}
         sx={{ width: w, height: (A4.h * count + GAP_PX * (count - 1)) * scale, overflow: 'hidden', position: 'relative' }}
       >
         <Box sx={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: A4.w, '& [data-page]': { boxShadow: '0 2px 8px rgba(20,24,62,0.07)', borderRadius: '6px' } }}>

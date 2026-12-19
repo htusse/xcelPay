@@ -8,11 +8,12 @@ import SendOutlined from '@mui/icons-material/SendOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import { tokens } from '../theme';
 import { STATUS_LABEL } from '../lib/invoice';
 import { initials as getInitials } from '../lib/format';
 
-export const STATUS_ICON = { draft: EditOutlined, sent: SendOutlined, paid: CheckRounded, overdue: ErrorOutlineRounded };
+export const STATUS_ICON = { draft: EditOutlined, sent: SendOutlined, paid: CheckRounded, overdue: ErrorOutlineRounded, accepted: CheckRounded, declined: CloseRounded, expired: ScheduleRounded };
 
 // Full desktop layout (sidebar, tables) from 1200px. Below that the phone layout is used,
 // centred on tablets, because the sidebar plus tables don't fit in 900–1199px.
