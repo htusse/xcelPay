@@ -1,4 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Box } from '@mui/material';
 import generatePDF, { Margin, Resolution } from 'react-to-pdf';
 import { tokens, fonts } from '../theme';
@@ -247,6 +248,17 @@ const InvoicePDF = forwardRef(function InvoicePDF({ invoice, settings, gap = 0, 
 export default InvoicePDF;
 
 // Scaled, read-only preview that fits its container width; pages are stacked with a gap.
+// Full-size copy used only when printing (Ctrl+P): index.css hides the app and shows this
+// as real A4 pages. It stays laid out off-screen so pages are measured like the PDF.
+export function PrintInvoice({ invoice, settings }) {
+  return createPortal(
+    <div className="xp-print-root" aria-hidden="true">
+      <InvoicePDF invoice={invoice} settings={settings} gap={0} />
+    </div>,
+    document.body
+  );
+}
+
 export function PdfPreview({ invoice, settings, maxWidth }) {
   const boxRef = useRef(null);
   const [w, setW] = useState(maxWidth || 360);

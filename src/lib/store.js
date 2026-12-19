@@ -149,6 +149,9 @@ export function readBackup(text) {
   } catch (e) {
     throw new Error('This file isn’t an XcelPay backup. Choose the .json file you downloaded from Settings.');
   }
+  if (parsed && parsed.kind === BACKUP_KIND && Number(parsed.version) > 2) {
+    throw new Error('This backup was made by a newer version of XcelPay. Reload the page to get the latest version, then try again.');
+  }
   const data = parsed && parsed.kind === BACKUP_KIND ? parsed.data : null;
   if (!data || !Array.isArray(data.invoices) || !Array.isArray(data.clients) || typeof data.settings !== 'object') {
     throw new Error('This file isn’t an XcelPay backup. Choose the .json file you downloaded from Settings.');

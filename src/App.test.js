@@ -152,3 +152,9 @@ test('recent items can be added on desktop', () => {
   expect(screen.getByDisplayValue('Design')).toBeInTheDocument();
   expect(screen.getByDisplayValue('1000')).toBeInTheDocument();
 });
+
+test('an unknown address shows a not-found page', () => {
+  renderAt('/no-such-page');
+  expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/');
+});

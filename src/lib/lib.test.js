@@ -192,3 +192,19 @@ test('money uses South African separators whatever the browser formats', () => {
   expect(plain(formatMoney(-12.5, 'ZAR'))).toBe('-R 12,50');
   expect(plain(formatMoney(-0.001, 'ZAR'))).toBe('R 0,00');
 });
+
+test('VAT and line totals round to the exact cent', () => {
+  const { totals, lineTotal } = require('./invoice');
+  const one = (unitPrice, quantity = 1) => ({ vatEnabled: true, vatRate: 15, items: [{ quantity, unitPrice }] });
+  expect(totals(one(33.3))).toEqual({ subtotal: 33.3, vat: 5, total: 38.3 });
+  expect(totals(one(1.9)).vat).toBe(0.29);
+  expect(totals(one(6.7)).vat).toBe(1.01);
+  expect(lineTotal({ quantity: 1.5, unitPrice: 0.19 })).toBe(0.29);
+  expect(lineTotal({ quantity: 2.5, unitPrice: 0.41 })).toBe(1.03);
+  expect(totals({ vatEnabled: true, vatRate: 15.5, items: [{ quantity: 1, unitPrice: 100 }] }).vat).toBe(15.5);
+});
+
+test('a backup from a newer version says so', () => {
+  const { readBackup } = require('./store');
+  expect(() => readBackup(JSON.stringify({ kind: 'xcelpay-backup', version: 3, data: {} }))).toThrow(/newer version/);
+});

@@ -442,6 +442,7 @@ function StepReview({ inv, jump, desktop }) {
       <KV k="Invoice number" v={inv.number} />
       <KV k="Issued" v={formatDate(inv.issueDate)} />
       <KV k="Due" v={`${formatDate(inv.dueDate)} (${termsLabel(inv.termsDays)})`} />
+      {inv.notes?.trim() && <KV k="Notes" v={inv.notes.trim()} wrap />}
     </ReviewBlock>,
   ];
   return (
@@ -462,6 +463,8 @@ export default function InvoiceEditor() {
   const { state, dispatch } = useStore();
   const existing = id ? state.invoices.find((i) => i.id === id) : null;
   const editing = Boolean(existing);
+  // Remembers that this invoice existed when the editor opened, to tell "deleted elsewhere" from "never existed".
+  const wasFound = useRef(Boolean(existing));
 
   const [inv, setInv] = useState(() => {
     if (existing) return JSON.parse(JSON.stringify(existing));
@@ -489,6 +492,36 @@ export default function InvoiceEditor() {
     }));
     return [...seen.values()].slice(0, 4);
   }, [state.invoices]);
+
+  if (id && !existing && wasFound.current) {
+    // Deleted in another tab or window while this one was editing it.
+    const saveCopy = () => {
+      const taken = (n) => state.invoices.some((o) => o.number === n);
+      const n = inv.number.trim();
+      const copy = {
+        ...inv, id: newId('inv'), status: 'draft', sentAt: undefined, paidAt: undefined, reminders: [],
+        number: n && !taken(n) ? n : nextInvoiceNumber(state.invoices, state.settings.numberPrefix),
+      };
+      dispatch({ type: 'saveInvoice', invoice: copy });
+      guard.allow();
+      notify(`Saved as draft ${copy.number}`);
+      navigate(`/invoices/${copy.id}`);
+    };
+    return (
+      <Stack spacing={2} sx={{ p: desktop ? 0 : 2.5, maxWidth: 560 }}>
+        <Typography variant="h1">This invoice was deleted</Typography>
+        <Typography sx={{ color: tokens.ink700 }}>
+          It was deleted in another tab or window while you were editing it.
+          {dirty ? ' Your unsaved changes are still here: save them as a new draft to keep them.' : ''}
+        </Typography>
+        <Stack direction="row" spacing={1.5}>
+          {dirty && <Button variant="contained" onClick={saveCopy}>Save as a new draft</Button>}
+          <Button variant={dirty ? 'outlined' : 'contained'} onClick={() => navigate('/invoices')}>Back to invoices</Button>
+        </Stack>
+        {guard.dialog}
+      </Stack>
+    );
+  }
 
   if (id && !existing) {
     return (

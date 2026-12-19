@@ -24,16 +24,26 @@ export function dueDateFor(issueDate, termsDays) {
   return isoDate(addDays(d, Number(termsDays) || 0));
 }
 
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+// Money is worked out in whole cents, with halves rounded up (R 4,995 -> R 5,00). Plain
+// decimal maths can't do this reliably: 33.30 * 0.15 comes out as 4.99499999...
+const cents = (n) => Math.round((Number(n) || 0) * 100);
+const roundDiv = (num, den) => Math.sign(num) * Math.floor((Math.abs(num) + den / 2) / den);
+
+function lineCents(item) {
+  // Quantities and prices both have up to 2 decimals, so qty*100 x price-in-cents is a whole number.
+  return roundDiv(cents(item.quantity) * cents(item.unitPrice), 100);
+}
 
 export function lineTotal(item) {
-  return round2((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0));
+  return lineCents(item) / 100;
 }
 
 export function totals(invoice) {
-  const subtotal = round2((invoice.items || []).reduce((s, i) => s + lineTotal(i), 0));
-  const vat = invoice.vatEnabled ? round2((subtotal * (Number(invoice.vatRate) || 0)) / 100) : 0;
-  return { subtotal, vat, total: round2(subtotal + vat) };
+  const subtotal = (invoice.items || []).reduce((s, i) => s + lineCents(i), 0);
+  // VAT rate in hundredths of a percent, so 15 or 15.5 both stay whole numbers.
+  const rate = invoice.vatEnabled ? Math.round((Number(invoice.vatRate) || 0) * 100) : 0;
+  const vat = roundDiv(subtotal * rate, 10000);
+  return { subtotal: subtotal / 100, vat: vat / 100, total: (subtotal + vat) / 100 };
 }
 
 // Stored status is draft | sent | paid. "Overdue" is derived: sent and past its due date.

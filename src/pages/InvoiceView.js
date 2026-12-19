@@ -19,7 +19,7 @@ import { useStore } from '../lib/store';
 import { formatMoney, formatDate, formatDateTime, toDate, plural } from '../lib/format';
 import { totals, displayStatus, daysOverdue, daysUntilDue, sendProblems, joinList } from '../lib/invoice';
 import { Card, StatusChip, Banner, useIsDesktop } from '../components/ui';
-import { PdfPreview, usePdfExport } from '../components/InvoicePDF';
+import { PdfPreview, PrintInvoice, usePdfExport } from '../components/InvoicePDF';
 import SendDialog from '../components/SendDialog';
 import ConfirmDelete from '../components/ConfirmDelete';
 import { useNotify } from '../components/Notify';
@@ -176,9 +176,12 @@ export default function InvoiceView() {
     </>
   );
 
+  const printCopy = <PrintInvoice invoice={inv} settings={state.settings} />;
+
   if (desktop) {
     return (
       <Stack spacing={3}>
+        {printCopy}
         <Stack direction="row" justifyContent="space-between" alignItems="flex-end" spacing={2}>
           <Stack spacing={1}>
             <Link component={RouterLink} to="/invoices" underline="hover" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 14, fontWeight: 500, color: 'text.secondary' }}>
@@ -215,6 +218,7 @@ export default function InvoiceView() {
 
   return (
     <Box sx={{ mx: -2.5, mt: -2.5 }}>
+      {printCopy}
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1.5, py: 1, position: 'sticky', top: 0, zIndex: 5, bgcolor: tokens.canvas }}>
         <IconButton aria-label="Back to invoices" onClick={() => navigate('/invoices')}><ChevronLeftRounded /></IconButton>
         <Typography variant="h3" component="h1">{inv.number || 'Draft'}</Typography>
