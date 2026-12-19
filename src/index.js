@@ -9,6 +9,19 @@ import '@fontsource/bricolage-grotesque/700.css';
 import './index.css';
 import App from './App';
 
+// Offline support and "install as an app" (production builds only; not when running tests or dev).
+if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${process.env.PUBLIC_URL}/sw.js`).catch(() => {});
+  });
+}
+// The browser offers installing only once, early on, so keep the offer for the Settings button.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  window.xcelpayInstall = e;
+  window.dispatchEvent(new Event('xcelpay-installable'));
+});
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>

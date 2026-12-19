@@ -21,6 +21,9 @@ export const tokens = {
     paid: { bg: '#DDF3E7', fg: '#0A6247' },
     overdue: { bg: '#FDE7E4', fg: '#B3261E' },
     warning: { bg: '#FFF1D1', fg: '#7A4F00' },
+    accepted: { bg: '#DDF3E7', fg: '#0A6247' },
+    declined: { bg: '#FDE7E4', fg: '#B3261E' },
+    expired: { bg: '#FFF1D1', fg: '#7A4F00' },
   },
 };
 

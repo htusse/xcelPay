@@ -6,10 +6,14 @@ import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
+import CloseRounded from '@mui/icons-material/CloseRounded';
+import ArrowUpwardRounded from '@mui/icons-material/ArrowUpwardRounded';
+import ArrowDownwardRounded from '@mui/icons-material/ArrowDownwardRounded';
 import { tokens } from '../theme';
 import { StatusChip, useIsWide } from './ui';
 import { formatMoney, formatDate } from '../lib/format';
-import { displayStatus, dueText, totals, STATUS_LABEL } from '../lib/invoice';
+import { displayStatus, dueText, totals, STATUS_LABEL, kindOf, copyAsDraft, listOf } from '../lib/invoice';
 import { useStore } from '../lib/store';
 import { useNotify } from './Notify';
 import ConfirmDelete from './ConfirmDelete';
@@ -21,9 +25,32 @@ const subColor = (s) => (s === 'overdue' ? tokens.status.overdue.fg : tokens.ink
 
 function subline(inv) {
   const s = displayStatus(inv);
+  if (inv.kind === 'quote') return s === 'sent' ? `Valid until ${formatDate(inv.dueDate, 'd MMM')}` : dueText(inv);
+  const t = totals(inv);
+  if (s !== 'paid' && t.paid > 0) return `Part paid · ${formatMoney(t.balance, inv.currency)} left`;
   if (s === 'paid') return `Paid ${formatDate(inv.paidAt, 'd MMM')}`;
   if (s === 'sent') return `Due ${formatDate(inv.dueDate, 'd MMM')}`;
   return dueText(inv);
+}
+
+// Sorting for the invoice and quote tables. Ties fall back to newest first.
+const SORTERS = {
+  number: (d) => d.number || '',
+  client: (d) => (d.client?.name || '').toLowerCase(),
+  issued: (d) => d.issueDate || '',
+  due: (d) => d.dueDate || '',
+  status: (d) => STATUS_LABEL[displayStatus(d)],
+  amount: (d) => totals(d).total,
+};
+export function sortDocs(list, key, dir = 'asc') {
+  const get = SORTERS[key];
+  if (!get) return list;
+  const sign = dir === 'desc' ? -1 : 1;
+  return [...list].sort((a, b) => {
+    const x = get(a); const y = get(b);
+    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+    return c * sign || (b.issueDate || '').localeCompare(a.issueDate || '') || (b.number || '').localeCompare(a.number || '');
+  });
 }
 
 export function InvoiceCard({ invoice }) {
@@ -31,7 +58,7 @@ export function InvoiceCard({ invoice }) {
   const s = displayStatus(invoice);
   return (
     <ButtonBase
-      onClick={() => navigate(`/invoices/${invoice.id}`)}
+      onClick={() => navigate(`${kindOf(invoice).base}/${invoice.id}`)}
       sx={{
         width: '100%', textAlign: 'left', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1.25,
         p: 2, borderRadius: 4, bgcolor: '#fff', border: `1px solid ${tokens.line}`,
@@ -63,32 +90,48 @@ function RowMenu({ invoice }) {
   const [anchor, setAnchor] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const navigate = useNavigate();
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const notify = useNotify();
+  const K = kindOf(invoice);
   const s = displayStatus(invoice);
   const close = () => setAnchor(null);
+  const act = (fn) => () => { close(); fn(); };
+  const duplicate = () => {
+    const copy = copyAsDraft(invoice, listOf(state, K.kind), state.settings[K.prefixKey] || K.defaultPrefix);
+    dispatch({ type: 'saveInvoice', invoice: copy });
+    notify(`${copy.number} created as a copy of ${invoice.number}`);
+    navigate(`${K.base}/${copy.id}/edit?step=1`);
+  };
+  const setQuote = (status) => { dispatch({ type: 'setQuoteStatus', id: invoice.id, status }); notify(`${invoice.number} marked as ${status}`); };
   return (
     <>
       <IconButton
-        aria-label={`Actions for ${invoice.number || 'draft invoice'}`}
+        aria-label={`Actions for ${invoice.number || `draft ${K.noun}`}`}
         onClick={(e) => { e.stopPropagation(); setAnchor(e.currentTarget); }}
         size="small"
       >
         <MoreHorizRounded sx={{ color: tokens.ink500 }} />
       </IconButton>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={close} onClick={(e) => e.stopPropagation()}>
-        <MenuItem onClick={() => { close(); navigate(`/invoices/${invoice.id}`); }}>
+        <MenuItem onClick={act(() => navigate(`${K.base}/${invoice.id}`))}>
           <ListItemIcon><VisibilityOutlined fontSize="small" /></ListItemIcon>View
         </MenuItem>
-        <MenuItem onClick={() => { close(); navigate(`/invoices/${invoice.id}/edit`); }}>
+        <MenuItem onClick={act(() => navigate(`${K.base}/${invoice.id}/edit`))}>
           <ListItemIcon><EditOutlined fontSize="small" /></ListItemIcon>Edit
         </MenuItem>
-        {(s === 'sent' || s === 'overdue') && (
-          <MenuItem onClick={() => { close(); dispatch({ type: 'markPaid', id: invoice.id }); notify(`${invoice.number} marked as paid`); }}>
+        {K.kind === 'invoice' && (s === 'sent' || s === 'overdue') && (
+          <MenuItem onClick={act(() => { dispatch({ type: 'markPaid', id: invoice.id }); notify(`${invoice.number} marked as paid`); })}>
             <ListItemIcon><CheckRounded fontSize="small" /></ListItemIcon>Mark as paid
           </MenuItem>
         )}
-        <MenuItem onClick={() => { close(); setConfirm(true); }} sx={{ color: tokens.status.overdue.fg }}>
+        {K.kind === 'quote' && (s === 'sent' || s === 'expired') && [
+          <MenuItem key="a" onClick={act(() => setQuote('accepted'))}><ListItemIcon><CheckRounded fontSize="small" /></ListItemIcon>Mark as accepted</MenuItem>,
+          <MenuItem key="d" onClick={act(() => setQuote('declined'))}><ListItemIcon><CloseRounded fontSize="small" /></ListItemIcon>Mark as declined</MenuItem>,
+        ]}
+        <MenuItem onClick={act(duplicate)}>
+          <ListItemIcon><ContentCopyRounded fontSize="small" /></ListItemIcon>Duplicate
+        </MenuItem>
+        <MenuItem onClick={act(() => setConfirm(true))} sx={{ color: tokens.status.overdue.fg }}>
           <ListItemIcon><DeleteOutlineRounded fontSize="small" sx={{ color: tokens.status.overdue.fg }} /></ListItemIcon>Delete
         </MenuItem>
       </Menu>
@@ -97,7 +140,7 @@ function RowMenu({ invoice }) {
   );
 }
 
-export function Table({ columns, rows, onRowClick, footer, ariaLabel }) {
+export function Table({ columns, rows, onRowClick, footer, ariaLabel, sort, onSort }) {
   const cellSx = (c) => ({
     width: c.width, flex: c.width ? '0 0 auto' : 1, minWidth: 0,
     display: 'flex', alignItems: 'center', justifyContent: c.align === 'right' ? 'flex-end' : 'flex-start',
@@ -106,8 +149,19 @@ export function Table({ columns, rows, onRowClick, footer, ariaLabel }) {
     <Box role="table" aria-label={ariaLabel} sx={{ border: `1px solid ${tokens.line}`, borderRadius: 4, bgcolor: '#fff', overflow: 'hidden' }}>
       <Box role="row" sx={{ display: 'flex', gap: 2, px: 2.5, py: 1.5, bgcolor: tokens.canvas, borderBottom: `1px solid ${tokens.line}` }}>
         {columns.map((c) => (
-          <Box role="columnheader" key={c.key} sx={cellSx(c)}>
-            {c.label ? (
+          <Box role="columnheader" key={c.key} sx={cellSx(c)}
+            aria-sort={onSort && c.sortable ? (sort?.key === c.key ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none') : undefined}>
+            {c.label && onSort && c.sortable ? (
+              <ButtonBase
+                onClick={() => onSort(c.key)}
+                sx={{ fontFamily: 'inherit', gap: 0.5, borderRadius: 1, px: 0.5, mx: -0.5, '&:focus-visible': { outline: `2px solid ${tokens.brand600}` } }}
+              >
+                <Typography variant="overline" sx={{ color: sort?.key === c.key ? tokens.ink900 : 'text.secondary' }}>{c.label}</Typography>
+                {sort?.key === c.key && (sort.dir === 'desc'
+                  ? <ArrowDownwardRounded sx={{ fontSize: 14 }} aria-hidden />
+                  : <ArrowUpwardRounded sx={{ fontSize: 14 }} aria-hidden />)}
+              </ButtonBase>
+            ) : c.label ? (
               <Typography variant="overline" color="text.secondary">{c.label}</Typography>
             ) : (
               <Box component="span" sx={visuallyHidden}>{c.srLabel || 'Actions'}</Box>
@@ -142,9 +196,10 @@ export function Table({ columns, rows, onRowClick, footer, ariaLabel }) {
 
 const text = (v, sx) => <Typography noWrap sx={{ fontSize: 14, ...sx }}>{v}</Typography>;
 
-export function InvoiceTable({ invoices, compact, footer, hideClient }) {
+export function InvoiceTable({ invoices, compact, footer, hideClient, sort, onSort, kind = 'invoice' }) {
   const navigate = useNavigate();
   const wide = useIsWide();
+  const quote = kind === 'quote';
   const columns = compact
     ? [
         { key: 'client', label: 'Client' },
@@ -153,20 +208,23 @@ export function InvoiceTable({ invoices, compact, footer, hideClient }) {
         { key: 'amount', label: 'Amount', width: 130, align: 'right' },
       ]
     : [
-        { key: 'number', label: 'Invoice', width: 130 },
-        ...(hideClient ? [] : [{ key: 'client', label: 'Client' }]),
-        ...(wide || hideClient ? [{ key: 'issued', label: 'Issued', width: hideClient ? undefined : 120 }] : []),
-        { key: 'due', label: 'Due', width: 120 },
-        { key: 'status', label: 'Status', width: 120 },
-        { key: 'amount', label: 'Amount', width: 140, align: 'right' },
+        { key: 'number', label: quote ? 'Quote' : 'Invoice', width: 130, sortable: true },
+        ...(hideClient ? [] : [{ key: 'client', label: 'Client', sortable: true }]),
+        ...(wide || hideClient ? [{ key: 'issued', label: 'Issued', width: hideClient ? undefined : 120, sortable: true }] : []),
+        { key: 'due', label: quote ? 'Valid until' : 'Due', width: 120, sortable: true },
+        { key: 'status', label: 'Status', width: 120, sortable: true },
+        { key: 'amount', label: 'Amount', width: 140, align: 'right', sortable: true },
         { key: 'menu', label: '', width: 32, align: 'right' },
       ];
   const rows = invoices.map((inv) => {
     const s = displayStatus(inv);
+    const t = totals(inv);
+    const part = !quote && s !== 'paid' && t.paid > 0;
     return {
       key: inv.id,
       id: inv.id,
-      label: `${inv.number || 'Draft'}, ${inv.client?.name || 'no client'}, ${formatMoney(totals(inv).total, inv.currency)}, ${STATUS_LABEL[s]}`,
+      base: kindOf(inv).base,
+      label: `${inv.number || 'Draft'}, ${inv.client?.name || 'no client'}, ${formatMoney(t.total, inv.currency)}${part ? `, ${formatMoney(t.balance, inv.currency)} left` : ''}, ${STATUS_LABEL[s]}`,
       cells: {
         number: text(inv.number || 'Draft', { fontWeight: 500 }),
         client: compact ? (
@@ -178,10 +236,15 @@ export function InvoiceTable({ invoices, compact, footer, hideClient }) {
         issued: text(formatDate(inv.issueDate), { color: tokens.ink700 }),
         due: text(s === 'draft' ? '—' : formatDate(inv.dueDate), { color: s === 'overdue' ? tokens.status.overdue.fg : tokens.ink700 }),
         status: <StatusChip status={s} />,
-        amount: text(formatMoney(totals(inv).total, inv.currency), { fontWeight: 600 }),
+        amount: part ? (
+          <Box sx={{ textAlign: 'right', minWidth: 0 }}>
+            {text(formatMoney(t.total, inv.currency), { fontWeight: 600 })}
+            <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: tokens.brand700 }}>{formatMoney(t.balance, inv.currency)} left</Typography>
+          </Box>
+        ) : text(formatMoney(t.total, inv.currency), { fontWeight: 600 }),
         menu: <RowMenu invoice={inv} />,
       },
     };
   });
-  return <Table ariaLabel="Invoices" columns={columns} rows={rows} footer={footer} onRowClick={(r) => navigate(`/invoices/${r.id}`)} />;
+  return <Table ariaLabel={quote ? 'Quotes' : 'Invoices'} columns={columns} rows={rows} footer={footer} sort={sort} onSort={onSort} onRowClick={(r) => navigate(`${r.base}/${r.id}`)} />;
 }

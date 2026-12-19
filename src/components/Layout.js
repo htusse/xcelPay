@@ -6,6 +6,8 @@ import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import PeopleOutlineRounded from '@mui/icons-material/PeopleOutlineRounded';
 import TuneRounded from '@mui/icons-material/TuneRounded';
 import AddRounded from '@mui/icons-material/AddRounded';
+import RequestQuoteOutlined from '@mui/icons-material/RequestQuoteOutlined';
+import InsertChartOutlined from '@mui/icons-material/InsertChartOutlined';
 import { tokens } from '../theme';
 import { useStore } from '../lib/store';
 import { initials } from '../lib/format';
@@ -13,13 +15,16 @@ import { useIsDesktop, Banner } from './ui';
 
 const NAV = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: HomeOutlined, end: true },
-  { to: '/invoices', label: 'Invoices', short: 'Invoices', icon: DescriptionOutlined },
+  { to: '/invoices', label: 'Invoices', short: 'Invoices', icon: DescriptionOutlined, also: ['/quotes'] },
+  { to: '/quotes', label: 'Quotes', short: 'Quotes', icon: RequestQuoteOutlined, desktopOnly: true },
   { to: '/clients', label: 'Clients', short: 'Clients', icon: PeopleOutlineRounded },
+  { to: '/reports', label: 'Reports', short: 'Reports', icon: InsertChartOutlined, desktopOnly: true },
   { to: '/settings', label: 'Settings', short: 'Settings', icon: TuneRounded },
 ];
+const TABS = NAV.filter((n) => !n.desktopOnly);
 
 // Full-screen flows on mobile: the editor has its own app bar and footer, so no tab bar.
-const FULL_SCREEN = ['/invoices/new', '/invoices/:id/edit'];
+const FULL_SCREEN = ['/invoices/new', '/invoices/:id/edit', '/quotes/new', '/quotes/:id/edit'];
 
 export function Logo({ dark }) {
   return (
@@ -98,12 +103,16 @@ function Sidebar() {
   );
 }
 
-function TabItem({ to, label, icon: Icon, end }) {
+function TabItem({ to, label, icon: Icon, end, also = [] }) {
+  const { pathname } = useLocation();
+  // The Invoices tab also covers Quotes, which NavLink can't know, so mark it current by hand there.
+  const alsoActive = also.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const linkProps = alsoActive
+    ? { component: RouterLink, to, className: 'active', 'aria-current': 'page' }
+    : { component: NavLink, to, end };
   return (
     <ButtonBase
-      component={NavLink}
-      to={to}
-      end={end}
+      {...linkProps}
       sx={{
         flex: 1, flexDirection: 'column', gap: 0.5, py: 1, fontFamily: 'inherit', fontSize: 11, lineHeight: '14px', fontWeight: 500,
         color: tokens.ink500,
@@ -130,8 +139,8 @@ function BottomTabs() {
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', px: 1, maxWidth: 720, mx: 'auto' }}>
-      <TabItem {...NAV[0]} label="Home" />
-      <TabItem {...NAV[1]} />
+      <TabItem {...TABS[0]} label="Home" />
+      <TabItem {...TABS[1]} />
       <ButtonBase
         onClick={() => navigate('/invoices/new')}
         aria-label="New invoice"
@@ -139,8 +148,8 @@ function BottomTabs() {
       >
         <AddRounded sx={{ fontSize: 28 }} />
       </ButtonBase>
-      <TabItem {...NAV[2]} />
-      <TabItem {...NAV[3]} />
+      <TabItem {...TABS[2]} />
+      <TabItem {...TABS[3]} />
       </Box>
     </Box>
   );

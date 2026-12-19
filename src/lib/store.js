@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useReducer, useState } from 'react';
-import { newId, dueDateFor, termsLabel } from './invoice';
+import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { newId, dueDateFor, termsLabel, withIssueDate, applyPayments, totals, dueRecurring, addPeriod, KIND } from './invoice';
 import { isoDate } from './format';
 
 export const STORAGE_KEY = 'xcelpay.v2';
@@ -13,11 +13,15 @@ export const defaultSettings = {
   vatRate: 15,
   defaultTermsDays: 15,
   numberPrefix: 'INV',
+  quotePrefix: 'QUO',
+  defaultValidDays: 14,
   bank: { bank: '', holder: '', account: '', branch: '' },
+  paymentLink: '',
   defaultNotes: 'Thank you for your business. Please use the invoice number as your payment reference.',
+  defaultQuoteNotes: 'Prices are valid until the date shown. Reply to this email to accept the quote.',
 };
 
-export const emptyState = { version: 2, invoices: [], clients: [], settings: defaultSettings };
+export const emptyState = { version: 2, invoices: [], quotes: [], clients: [], settings: defaultSettings };
 
 const LEGACY_TERMS = { immediate: 0, net15: 15, net30: 30, net45: 45, net60: 60 };
 
@@ -90,7 +94,7 @@ export function migrateLegacy(legacy) {
     vatNumber: last.taxId || '',
     bank: { ...defaultSettings.bank, account: last.bankAccount || '' },
   };
-  return { version: 2, invoices, clients, settings };
+  return { version: 2, invoices, quotes: [], clients, settings };
 }
 
 // Fills in anything missing so older saves, backups and partial data all load safely.
@@ -99,6 +103,7 @@ export function normaliseState(parsed) {
     ...emptyState,
     ...parsed,
     invoices: Array.isArray(parsed?.invoices) ? parsed.invoices : [],
+    quotes: Array.isArray(parsed?.quotes) ? parsed.quotes : [],
     clients: Array.isArray(parsed?.clients) ? parsed.clients : [],
     settings: {
       ...defaultSettings,
@@ -159,63 +164,87 @@ export function readBackup(text) {
   return { state: normaliseState(data), exportedAt: parsed.exportedAt };
 }
 
+// Invoices and quotes live in separate lists; these helpers find a document in either.
+const listKey = (doc) => (doc?.kind === 'quote' ? 'quotes' : 'invoices');
+function findDoc(state, id) {
+  return state.invoices.find((i) => i.id === id) || (state.quotes || []).find((q) => q.id === id) || null;
+}
+function updateDoc(state, id, fn) {
+  const doc = findDoc(state, id);
+  if (!doc) return state;
+  const key = listKey(doc);
+  return { ...state, [key]: (state[key] || []).map((d) => (d.id === id ? fn(d) : d)) };
+}
+
 function reducer(state, action) {
   const now = new Date().toISOString();
+  const today = now.slice(0, 10);
   switch (action.type) {
     case 'saveInvoice': {
       const inv = { ...action.invoice, updatedAt: now };
-      const exists = state.invoices.some((i) => i.id === inv.id);
-      return {
-        ...state,
-        invoices: exists ? state.invoices.map((i) => (i.id === inv.id ? inv : i)) : [...state.invoices, { ...inv, createdAt: now }],
-      };
+      const key = listKey(inv);
+      const list = state[key] || [];
+      const exists = list.some((i) => i.id === inv.id);
+      return { ...state, [key]: exists ? list.map((i) => (i.id === inv.id ? inv : i)) : [...list, { ...inv, createdAt: now }] };
     }
     case 'deleteInvoice':
-      return { ...state, invoices: state.invoices.filter((i) => i.id !== action.id) };
+      return { ...state, invoices: state.invoices.filter((i) => i.id !== action.id), quotes: (state.quotes || []).filter((q) => q.id !== action.id) };
     case 'markSent':
-      return {
-        ...state,
-        invoices: state.invoices.map((i) =>
-          i.id === action.id ? { ...i, status: i.status === 'paid' ? 'paid' : 'sent', sentAt: i.sentAt || now, updatedAt: now } : i
-        ),
-      };
+      return updateDoc(state, action.id, (i) => ({ ...i, status: i.status === 'draft' ? 'sent' : i.status, sentAt: i.sentAt || now, updatedAt: now }));
     case 'redate':
-      return {
-        ...state,
-        invoices: state.invoices.map((i) =>
-          i.id === action.id ? { ...i, issueDate: action.issueDate, dueDate: dueDateFor(action.issueDate, i.termsDays), updatedAt: now } : i
-        ),
-      };
+      return updateDoc(state, action.id, (i) => ({ ...withIssueDate(i, action.issueDate), updatedAt: now }));
     case 'backedUp':
       return { ...state, meta: { ...(state.meta || {}), lastBackupAt: now } };
     case 'markPaid':
-      return {
-        ...state,
-        invoices: state.invoices.map((i) => (i.id === action.id ? { ...i, status: 'paid', paidAt: action.date || now, updatedAt: now } : i)),
-      };
+      // Records whatever is still owed as one payment.
+      return updateDoc(state, action.id, (i) => {
+        const { balance } = totals(i);
+        const payments = [...(i.payments || [])];
+        if (!payments.length && i.status === 'paid') return i;
+        if (balance > 0) payments.push({ id: newId('pay'), date: action.date || today, amount: balance, note: '' });
+        return { ...applyPayments(i, payments, now), updatedAt: now };
+      });
+    case 'addPayment':
+      return updateDoc(state, action.id, (i) => ({ ...applyPayments(i, [...(i.payments || []), { id: newId('pay'), note: '', ...action.payment }], now), updatedAt: now }));
+    case 'removePayment':
+      return updateDoc(state, action.id, (i) => ({ ...applyPayments({ ...i, status: i.status === 'paid' ? 'sent' : i.status }, (i.payments || []).filter((p) => p.id !== action.paymentId), now), updatedAt: now }));
     case 'markUnpaid':
-      return {
-        ...state,
-        invoices: state.invoices.map((i) => (i.id === action.id ? { ...i, status: 'sent', paidAt: null, updatedAt: now } : i)),
-      };
+      return updateDoc(state, action.id, (i) => ({ ...i, status: 'sent', paidAt: null, payments: [], updatedAt: now }));
     case 'logReminder':
-      return {
-        ...state,
-        invoices: state.invoices.map((i) => (i.id === action.id ? { ...i, reminders: [...(i.reminders || []), now], updatedAt: now } : i)),
-      };
+      return updateDoc(state, action.id, (i) => ({ ...i, reminders: [...(i.reminders || []), now], updatedAt: now }));
+    case 'setQuoteStatus':
+      return updateDoc(state, action.id, (q) => ({ ...q, status: action.status, decidedAt: ['accepted', 'declined'].includes(action.status) ? now : null, sentAt: q.sentAt || now, updatedAt: now }));
+    case 'convertQuote': {
+      const withInvoice = { ...state, invoices: [...state.invoices, { ...action.invoice, createdAt: now, updatedAt: now }] };
+      return updateDoc(withInvoice, action.id, (q) => ({ ...q, status: 'accepted', decidedAt: q.decidedAt || now, sentAt: q.sentAt || now, convertedInvoiceId: action.invoice.id, updatedAt: now }));
+    }
+    case 'setRecurrence':
+      return updateDoc(state, action.id, (i) => ({
+        ...i,
+        recurrence: action.every ? { every: action.every, next: action.next || addPeriod(i.issueDate, action.every), active: true } : null,
+        updatedAt: now,
+      }));
+    case 'runRecurring': {
+      if (!action.created.length && !action.updated.size) return state;
+      const invoices = state.invoices.map((i) => action.updated.get(i.id) || i).concat(action.created.map((c) => ({ ...c, createdAt: now, updatedAt: now })));
+      const notice = action.created.length ? { count: action.created.length, ids: action.created.map((c) => c.id), at: now } : state.meta?.recurringNotice;
+      return { ...state, invoices, meta: { ...(state.meta || {}), recurringNotice: notice } };
+    }
+    case 'dismissNotice':
+      return { ...state, meta: { ...(state.meta || {}), recurringNotice: null } };
     case 'saveClient': {
       const c = action.client;
       const exists = state.clients.some((x) => x.id === c.id);
       const clients = exists ? state.clients.map((x) => (x.id === c.id ? c : x)) : [...state.clients, { ...c, createdAt: now }];
-      // Keep unpaid invoices' client details in step with the client record; paid ones keep what was billed.
-      const invoices = exists
-        ? state.invoices.map((i) =>
-            i.clientId === c.id && i.status !== 'paid'
-              ? { ...i, client: { name: c.name, email: c.email, phone: c.phone, address: c.address, vatNumber: c.vatNumber } }
-              : i
-          )
-        : state.invoices;
-      return { ...state, clients, invoices };
+      // Keep open documents' client details in step with the client record; paid invoices and decided quotes keep what was billed.
+      const snap = { name: c.name, email: c.email, phone: c.phone, address: c.address, vatNumber: c.vatNumber };
+      const sync = (list, keep) => (exists ? list.map((i) => (i.clientId === c.id && !keep(i) ? { ...i, client: snap } : i)) : list);
+      return {
+        ...state,
+        clients,
+        invoices: sync(state.invoices, (i) => i.status === 'paid'),
+        quotes: sync(state.quotes || [], (q) => ['accepted', 'declined'].includes(q.status)),
+      };
     }
     case 'deleteClient':
       return { ...state, clients: state.clients.filter((c) => c.id !== action.id) };
@@ -234,6 +263,8 @@ export function StoreProvider({ children, initialState, storage }) {
   const store = storage || window.localStorage;
   const [state, dispatch] = useReducer(reducer, undefined, () => initialState || loadState(store));
   const [saveError, setSaveError] = useState(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     const json = JSON.stringify(state);
@@ -246,6 +277,22 @@ export function StoreProvider({ children, initialState, storage }) {
       setSaveError(e && (e.name === 'QuotaExceededError' || e.code === 22) ? 'full' : 'failed');
     }
   }, [state, store]);
+
+  // Repeating invoices: when the app opens (and once an hour while it stays open), create the drafts that are due.
+  const recurringKey = useMemo(
+    () => state.invoices.filter((i) => i.recurrence?.every && i.recurrence.active !== false).map((i) => `${i.id}:${i.recurrence.next}`).join('|'),
+    [state.invoices]
+  );
+  useEffect(() => {
+    if (!recurringKey) return undefined;
+    const run = () => {
+      const { created, updated } = dueRecurring(stateRef.current.invoices, stateRef.current.settings.numberPrefix);
+      if (created.length || updated.size) dispatch({ type: 'runRecurring', created, updated });
+    };
+    run();
+    const t = setInterval(run, 60 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [recurringKey]);
 
   // While changes can't be saved, closing or reloading the tab would lose them: ask first.
   useEffect(() => {
@@ -279,12 +326,14 @@ export function useStore() {
   return ctx;
 }
 
-export function newInvoice({ invoices, settings, clientId, clients }) {
+export function newInvoice({ invoices, settings, clientId, clients, kind = 'invoice' }) {
   const today = isoDate();
-  const termsDays = settings.defaultTermsDays;
+  const quote = kind === 'quote';
+  const termsDays = quote ? settings.defaultValidDays ?? 14 : settings.defaultTermsDays;
   const client = clients.find((c) => c.id === clientId);
   return {
-    id: newId('inv'),
+    id: newId(quote ? 'quo' : 'inv'),
+    kind: KIND[kind].kind,
     number: '',
     clientId: client ? client.id : null,
     client: client ? { name: client.name, email: client.email, phone: client.phone, address: client.address, vatNumber: client.vatNumber } : null,
@@ -292,14 +341,17 @@ export function newInvoice({ invoices, settings, clientId, clients }) {
     termsDays,
     dueDate: dueDateFor(today, termsDays),
     items: [],
+    discount: null,
     vatEnabled: settings.vatRegistered,
     vatRate: settings.vatRate,
-    notes: settings.defaultNotes,
+    notes: quote ? settings.defaultQuoteNotes : settings.defaultNotes,
     status: 'draft',
     currency: settings.currency,
     sentAt: null,
     paidAt: null,
+    payments: [],
     reminders: [],
+    recurrence: null,
   };
 }
 

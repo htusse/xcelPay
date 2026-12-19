@@ -32,7 +32,7 @@ export default function ConfirmDelete({ open, invoice, onClose, afterDelete }) {
       </Box>
       <Typography id="confirm-delete-title" variant="h1" component="h2">Delete {label}?</Typography>
       <Typography sx={{ fontSize: 15, lineHeight: '22px', color: tokens.ink700 }}>
-        This {status} invoice for {invoice.client?.name || 'no client'} ({formatMoney(totals(invoice).total, invoice.currency)}) will be removed from this device. You can’t undo this.
+        This {status} {invoice.kind === 'quote' ? 'quote' : 'invoice'} for {invoice.client?.name || 'no client'} ({formatMoney(totals(invoice).total, invoice.currency)}) will be removed from this device. You can’t undo this.
       </Typography>
     </Stack>
   );
